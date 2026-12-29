@@ -48,6 +48,7 @@ async function api(path, options = {}) {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     ...options,
   });
+  if (response.status === 401 && !path.startsWith('/chat')) location.replace('/login');
   if (!response.ok) {
     const detail = await response.json().catch(() => ({ detail: 'Request failed' }));
     throw new Error(detail.detail || `Request failed (${response.status})`);
@@ -63,7 +64,7 @@ function toast(message) {
 }
 let previousPages = [];
 let detailId = null;
-const navStateKey = 'ece.nav.state.v1';
+const navStateKey = 'ece.nav.state.v1.' + document.body.dataset.member;
 function persistNavState() {
   const payload = JSON.stringify({
     page: currentPage,
@@ -1401,7 +1402,7 @@ function bindProfileEvents() {
   $('#profileForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(e.currentTarget));
-    localStorage.setItem('ece-lab-profile', JSON.stringify(data));
+    localStorage.setItem('ece-lab-profile.' + document.body.dataset.member, JSON.stringify(data));
     toast('Local profile saved');
   });
 }
@@ -2222,15 +2223,15 @@ function bindPCBEvents() {
 }
 async function renderSettings() {
   const profile = JSON.parse(
-    localStorage.getItem('ece-lab-profile') ||
+    localStorage.getItem('ece-lab-profile.' + document.body.dataset.member) ||
       '{"name":"Engineering Lab","focus":"Embedded systems"}',
   );
   const chat = chatConnection.info() || (await api('/chat/status').catch(() => null));
-  return `${pageHeading('Settings', 'Appearance and local data preferences.')}<div class="settings-grid"><article class="library-card"><div class="eyebrow">ASSISTANT</div><h3>AI chat connection</h3><p>${chat?.configured ? escapeHTML(chat.model + ' via ' + chat.host) : 'Use a provider key for this page or configure a server model.'}</p><button class="button-secondary" id="settingsConnect">Connect AI</button></article><article class="library-card"><div class="eyebrow">APPEARANCE</div><h3 style="margin-top:8px">Workspace theme</h3><p>Theme preference is stored in this browser.</p><button class="button-secondary" id="settingsTheme">${document.body.classList.contains('dark') ? 'Switch to light theme' : 'Switch to dark theme'}</button></article><article class="library-card"><div class="eyebrow">ACCESSIBILITY</div><h3 style="margin-top:8px">Motion</h3><p>Reduce interface transitions in addition to your operating-system preference.</p><label class="toggle-row"><input id="reduceMotionToggle" type="checkbox" ${localStorage.getItem('ece-lab-reduced-motion') === 'true' ? 'checked' : ''}> Reduce motion</label></article><article class="library-card"><div class="eyebrow">LOCAL STORAGE</div><h3 style="margin-top:8px">Project data</h3><p>Project records and workspaces live in SQLite on this computer. There is no account or cloud sync in this local edition.</p><button class="button-secondary" id="exportAllProjects">Export project records JSON</button></article><article class="library-card"><div class="eyebrow">DEVICE PROFILE</div><h3 style="margin-top:8px">${escapeHTML(profile.name)}</h3><p>${escapeHTML(profile.focus)} · browser-local display preferences</p><button class="text-link" data-page="profile">Edit local profile →</button></article></div>`;
+  return `${pageHeading('Settings', 'Appearance and local data preferences.')}<div class="settings-grid"><article class="library-card"><div class="eyebrow">ASSISTANT</div><h3>AI chat connection</h3><p>${chat?.configured ? escapeHTML(chat.model + ' via ' + chat.host) : 'Use a provider key for this page or configure a server model.'}</p><button class="button-secondary" id="settingsConnect">Connect AI</button></article><article class="library-card"><div class="eyebrow">APPEARANCE</div><h3 style="margin-top:8px">Workspace theme</h3><p>Theme preference is stored in this browser.</p><button class="button-secondary" id="settingsTheme">${document.body.classList.contains('dark') ? 'Switch to light theme' : 'Switch to dark theme'}</button></article><article class="library-card"><div class="eyebrow">ACCESSIBILITY</div><h3 style="margin-top:8px">Motion</h3><p>Reduce interface transitions in addition to your operating-system preference.</p><label class="toggle-row"><input id="reduceMotionToggle" type="checkbox" ${localStorage.getItem('ece-lab-reduced-motion') === 'true' ? 'checked' : ''}> Reduce motion</label></article><article class="library-card"><div class="eyebrow">LOCAL STORAGE</div><h3 style="margin-top:8px">Project data</h3><p>Project records and workspaces are saved on the lab server. Projects belong to your signed-in account.</p><button class="button-secondary" id="exportAllProjects">Export project records JSON</button></article><article class="library-card"><div class="eyebrow">DEVICE PROFILE</div><h3 style="margin-top:8px">${escapeHTML(profile.name)}</h3><p>${escapeHTML(profile.focus)} · browser-local display preferences</p><button class="text-link" data-page="profile">Edit local profile →</button></article></div>`;
 }
 async function renderProfile() {
   const profile = JSON.parse(
-    localStorage.getItem('ece-lab-profile') ||
+    localStorage.getItem('ece-lab-profile.' + document.body.dataset.member) ||
       '{"name":"Engineering Lab","focus":"Embedded systems"}',
   );
   return `${pageHeading('Local profile', 'Personalize labels in this browser. No account is created.')}<form id="profileForm" class="profile-form"><label class="field-label">Display name<input name="name" required minlength="2" maxlength="80" value="${escapeHTML(profile.name)}"></label><label class="field-label">Engineering focus<select name="focus">${['Embedded systems', 'Robotics', 'Internet of Things', 'Analog electronics', 'Digital design', 'Communications', 'Learning and teaching', 'Other'].map((x) => `<option ${profile.focus === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label><div class="engineering-note-small">This profile is browser-local and does not authenticate users or protect project access.</div><button class="button-primary">Save local profile</button></form>`;
@@ -2478,11 +2479,11 @@ async function editProject(id) {
 }
 function toggleTheme() {
   const dark = document.body.classList.toggle('dark');
-  localStorage.setItem('ece-lab-theme', dark ? 'dark' : 'light');
+  localStorage.setItem('ece-lab-theme-v2', dark ? 'dark' : 'light');
   $('#themeToggle').textContent = dark ? '☼' : '◐';
 }
 $('#themeToggle').addEventListener('click', toggleTheme);
-if (localStorage.getItem('ece-lab-theme') === 'dark') {
+if (localStorage.getItem('ece-lab-theme-v2') !== 'light') {
   document.body.classList.add('dark');
   $('#themeToggle').textContent = '☼';
 }

@@ -1,0 +1,155 @@
+.member-menu {
+  position: relative;
+}
+.member-menu summary {
+  display: grid;
+  place-items: center;
+  background: #e8efff;
+  color: #2352da;
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  cursor: pointer;
+  list-style: none;
+}
+.member-menu summary::-webkit-details-marker {
+  display: none;
+}
+.member-menu > div {
+  position: absolute;
+  right: 0;
+  top: 45px;
+  min-width: 174px;
+  border-radius: 12px;
+  background: white;
+  padding: 6px;
+  box-shadow: 0 10px 32px #12203a26;
+  border: 1px solid #dce4f2;
+}
+.member-menu a,
+.member-menu button {
+  display: block;
+  color: #192c48;
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.member-menu :is(a, button):hover {
+  background: #edf3ff;
+  color: #2255ed;
+}
+body:not([data-admin='1']) .member-menu a[href='/admin'] {
+  display: none;
+}
+@media (max-width: 540px) {
+  .top-actions:has(.member-menu) {
+    gap: 6px;
+  }
+}
+@media (max-width: 760px) {
+  .topbar:has(.member-menu) {
+    grid-template-areas: 'menu crumb theme create account' 'search search search search search';
+    grid-template-columns: 34px minmax(0, 1fr) 34px 36px 36px;
+    column-gap: 6px;
+  }
+  .member-menu {
+    grid-area: account;
+  }
+}
+.logout-dialog {
+  width: min(420px, 92vw);
+  padding: 0;
+  border: 1px solid #292d36;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #191c23, #101216);
+  color: #f6f7fa;
+  box-shadow: 0 28px 80px #00000090;
+  overflow: hidden;
+}
+body:not(.dark) .logout-dialog {
+  background: #ffffff;
+  border-color: #dce4f2;
+  color: #111e3b;
+  box-shadow: 0 24px 64px #111e3b26;
+}
+.logout-dialog::backdrop {
+  background: rgba(6, 8, 12, 0.72);
+  backdrop-filter: blur(6px);
+}
+.logout-dialog-body {
+  padding: 30px 26px 26px;
+  text-align: center;
+}
+.logout-dialog-icon {
+  width: 58px;
+  height: 58px;
+  margin: 0 auto 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(248, 113, 113, 0.28);
+  color: #f87171;
+  box-shadow: 0 0 24px rgba(239, 68, 68, 0.18);
+}
+body:not(.dark) .logout-dialog-icon {
+  background: #fee2e2;
+  border-color: #fecaca;
+  color: #dc2626;
+  box-shadow: none;
+}
+.logout-dialog-body h2 {
+  margin: 0 0 10px;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+.logout-dialog-body p {
+  margin: 0 auto 24px;
+  max-width: 310px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #aab2bf;
+}
+body:not(.dark) .logout-dialog-body p {
+  color: #566781;
+}
+.logout-dialog-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.logout-dialog-actions button {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 11px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.logout-confirm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid #ef4444;
+  background: linear-gradient(180deg, #ef4444, #dc2626);
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(220, 38, 38, 0.32);
+  transition: background 0.16s, box-shadow 0.16s, transform 0.14s;
+}
+.logout-confirm-btn:hover {
+  background: linear-gradient(180deg, #f87171, #dc2626);
+  box-shadow: 0 8px 24px rgba(220, 38, 38, 0.45);
+}
+.logout-confirm-btn:active {
+  transform: scale(0.98);
+}

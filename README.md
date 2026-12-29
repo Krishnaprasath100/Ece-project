@@ -1,6 +1,6 @@
 # ECE LAB
 
-ECE LAB is a local, single-user engineering workspace for project planning, catalogue lookup, circuit graph editing, source editing, conceptual assembly, PCB placement previews, and virtual logic demonstrations.
+ECE LAB is a local, multi-account engineering workspace for project planning, catalogue lookup, circuit graph editing, source editing, conceptual assembly, PCB placement previews, and virtual logic demonstrations.
 
 ## Run on Windows
 
@@ -15,6 +15,12 @@ py -3 -m venv .venv
 Open [http://127.0.0.1:8765](http://127.0.0.1:8765). FastAPI's interactive API reference is at [http://127.0.0.1:8765/docs](http://127.0.0.1:8765/docs).
 
 The browser UI uses plain HTML, CSS, and JavaScript and is served by FastAPI. It needs no Node or frontend package installation. Python package installation needs registry access once; normal runtime is local. The SQLite database is created at `database/ece_lab.sqlite3`. Set `ECE_LAB_DB_PATH` in the PowerShell session to choose a different location.
+
+## Accounts and administrator setup
+
+Open `/signup` to create a member account. For the initial administrator, expand **Administrator setup** on that form and enter the private key from `database/admin-setup.txt`. A local SQLite launch generates it next to the database. For PostgreSQL or Vercel, set a long random `ECE_ADMIN_KEY` in the server environment before signup. The key can provision one administrator per database. Keep the file private and remove it after setup. Existing unassigned projects and simulation records go to this administrator.
+
+Save the recovery code shown after signup. The forgot password page uses this code with the registered email address, revokes prior sessions and issues a replacement code. No email is sent. Session cookies last seven days. The workspace account menu links administrators to `/admin` for member search, suspension and reactivation. Keep the lab local until access controls for public registration, HTTPS and rate limiting are configured.
 
 To run API checks:
 
@@ -55,7 +61,7 @@ Try a parking indicator below 30 cm. Review the proposed Uno circuit, select **B
 
 ## Engineering limits
 
-This local edition has no account authentication or rate limiting. Keep the server on localhost. Generative chat requires a separate model provider. The logic test recognizes a limited set of Arduino statements and compares sampled outputs with the original project plan. It does not compile arbitrary code, model circuit physics, verify parts or test hardware. A match is specific to those samples. Check the exact hardware and circuit independently.
+This local edition does not include rate limiting or email verification. Keep the server on localhost. Generative chat requires a separate model provider. The logic test recognizes a limited set of Arduino statements and compares sampled outputs with the original project plan. It does not compile arbitrary code, model circuit physics, verify parts or test hardware. A match is specific to those samples. Check the exact hardware and circuit independently.
 
 The circuit lint checks graph structure and some user-entered direction mismatches. It always returns `electrical_approval: false`. Firmware generation is explicitly uncompiled. 3D and PCB exports are workspace JSON, not GLB or Gerber manufacturing files.
 

@@ -1,0 +1,486 @@
+.night {
+  --ink: #f6f7fa;
+  --muted: #aab2bf;
+  --line: #292d36;
+  --blue: #92b8ff;
+  color: var(--ink);
+  background: #0c0e12;
+  min-height: 100vh;
+}
+.night header,
+.landing .hero {
+  background: #0c0e12;
+  border: 0;
+}
+.landing .hero:before {
+  display: none;
+}
+.night .brand i {
+  background: #262b33;
+  box-shadow: inset 0 0 0 1px #ffffff23;
+}
+.night .btn {
+  color: #12161d;
+  background: #f2f5fa;
+  box-shadow: 0 2px 12px #ffffff12;
+}
+.night .btn:hover {
+  background: #c2d9ff;
+}
+.landing .light,
+.landing nav .btn {
+  color: white;
+  background: #ffffff0c;
+  border: 1px solid #ffffff2b;
+  box-shadow: none;
+}
+.landing .light:hover,
+.landing nav .btn:hover {
+  background: #ffffff21;
+}
+.landing nav .btn {
+  padding: 9px 17px;
+}
+.landing nav {
+  color: #d2d7df;
+}
+.landing .intro {
+  text-align: center;
+  padding-top: clamp(28px, 5vh, 80px);
+  position: relative;
+  z-index: 1;
+}
+.landing .eyebrow,
+.landing .cta {
+  justify-content: center;
+}
+.landing .eyebrow:before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  box-shadow: 0 0 9px currentColor;
+}
+.landing .hero h1 {
+  font-size: clamp(38px, 5vw, 82px);
+  font-weight: 700;
+  margin: 17px 0 15px;
+}
+.landing em {
+  color: #fff;
+}
+.landing .hero p {
+  margin: auto;
+  max-width: 650px;
+  font-size: clamp(15px, 1.25vw, 19px);
+  line-height: 1.6;
+}
+.landing .cta {
+  margin-top: 24px;
+}
+.landing .cta a {
+  padding: 13px 22px;
+}
+.landing article {
+  background: #13161d;
+}
+.landing article i {
+  background: #ffffff0d;
+  color: #bbd5ff;
+}
+.landing .block .eyebrow {
+  justify-content: flex-start;
+}
+.signal {
+  position: relative;
+  overflow: hidden;
+  margin-top: -65px;
+  padding-top: 75px;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 50% 49%, #2b3038 0%, #191c22 45%, transparent 76%);
+}
+.stage {
+  position: relative;
+  width: min(100%, 1650px);
+  aspect-ratio: 1440/500;
+  margin: auto;
+}
+.grid-plane {
+  position: absolute;
+  inset: 0;
+  mask-image: radial-gradient(ellipse 75% 51% at 50% 52%, black 20%, transparent 100%);
+  background:
+    repeating-linear-gradient(21deg, transparent 0 55px, #bdccdf24 56px, transparent 57px),
+    repeating-linear-gradient(-32deg, transparent 0 72px, #bdccdf21 73px, transparent 74px);
+}
+.traces {
+  width: 100%;
+  height: 100%;
+  stroke-width: 2;
+  position: absolute;
+  inset: 0;
+}
+.trail {
+  stroke: #02051166;
+  stroke-width: 4;
+}
+.wire,
+.spark {
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+  stroke: #ffdbab;
+  filter: drop-shadow(0 0 3px #ff732e) drop-shadow(0 0 8px #ff6127);
+}
+.spark {
+  stroke-dasharray: 0.093 1.907;
+  stroke: white;
+  stroke-width: 3.5;
+}
+.station {
+  position: absolute;
+  width: 16.6%;
+  aspect-ratio: 5/4;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.station > div {
+  position: absolute;
+  inset: 0;
+  background: url(/tiles.webp?v=3) var(--atlas) center/500% 100% no-repeat;
+}
+.station .component {
+  filter: drop-shadow(0 12px 7px #000a);
+}
+.station .power {
+  opacity: 0;
+  background-position: 100% center;
+  filter: drop-shadow(0 0 6px #ff3828) drop-shadow(0 0 18px #ff1435);
+}
+.power::after {
+  content: '';
+  position: absolute;
+  inset: 16% 39% 43%;
+  background: radial-gradient(ellipse, #fff9cb, #ff653480 40%, transparent 72%);
+  mix-blend-mode: screen;
+}
+.station span {
+  position: absolute;
+  left: 50%;
+  top: 97%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  color: var(--tone);
+  font:
+    600 clamp(11px, 1vw, 15px) / 1.4 Consolas,
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  padding: 6px 14px;
+  border: 1px solid #ffffff1a;
+  border-radius: 24px;
+  background: #0d1015e8;
+  opacity: 0;
+}
+.station:nth-child(odd) span {
+  top: auto;
+  bottom: 96%;
+}
+@media (max-width: 900px) {
+  .landing .hero p {
+    max-width: 510px;
+  }
+  .signal {
+    padding-top: 90px;
+  }
+}
+@media (max-width: 680px) {
+  .landing .hero h1 {
+    font-size: clamp(32px, 8.65vw, 50px);
+  }
+  .landing em {
+    display: block;
+  }
+  .landing .intro {
+    padding-top: 24px;
+  }
+  .landing .eyebrow {
+    font-size: 10px;
+  }
+  .landing .cta a {
+    padding: 12px 14px;
+    font-size: 14px;
+  }
+  .stage {
+    width: min(100%, 480px);
+    aspect-ratio: 720/980;
+  }
+  .signal {
+    padding-top: 70px;
+  }
+  .station {
+    width: 40%;
+  }
+  .station:nth-child(3) span {
+    top: auto;
+    bottom: 98%;
+  }
+  .station span,
+  .station:nth-child(odd) span {
+    top: 93%;
+    bottom: auto;
+    padding: 4px 10px;
+  }
+  .landing .hero p {
+    max-width: 380px;
+  }
+}
+
+body:has(.night .admin) {
+  background: #0c0e12;
+}
+.night .admin section,
+.night .admin .metrics article {
+  background: #13161d;
+  border: 1px solid #292d36;
+  border-radius: 16px;
+}
+.night .admin section {
+  padding: 24px;
+  box-shadow: 0 18px 48px #00000045;
+}
+.night .admin .metrics article {
+  padding: 20px 22px;
+}
+.night .admin .metrics article i {
+  background: #ffffff0d;
+  color: #92b8ff;
+  border: 1px solid #ffffff16;
+}
+.night .admin .filter h3 {
+  font-size: 18px;
+  font-weight: 750;
+  color: #f6f7fa;
+  margin: 0;
+}
+.night .admin .filter input {
+  background: #0c0e12;
+  border: 1px solid #292d36;
+  border-radius: 10px;
+  padding: 10px 14px;
+  color: #f6f7fa;
+  font-size: 13.5px;
+  transition: border-color 0.16s, box-shadow 0.16s;
+}
+.night .admin .filter input::placeholder {
+  color: #7c8596;
+}
+.night .admin .filter input:focus {
+  outline: none;
+  border-color: #92b8ff;
+  box-shadow: 0 0 0 3px #92b8ff22;
+}
+.night .admin .scroll {
+  border: 1px solid #292d36;
+  border-radius: 12px;
+  background: #0f1218;
+}
+.night .admin table {
+  color: #e8ecf4;
+}
+.night .admin th {
+  background: #181c26;
+  color: #8c96a8;
+  font-size: 11.5px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 13px 16px;
+  border-bottom: 1px solid #292d36;
+}
+.night .admin td {
+  padding: 15px 16px;
+  border-bottom: 1px solid #1f2430;
+  font-variant-numeric: tabular-nums;
+}
+.night .admin tbody tr:last-child td {
+  border-bottom: 0;
+}
+.night .admin tbody tr:hover td {
+  background: #ffffff06;
+}
+.night .admin td strong {
+  color: #f6f7fa;
+  font-weight: 750;
+}
+.night .admin td small {
+  color: #8c96a8;
+  margin-top: 2px;
+}
+.night .admin .status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #ef44441f;
+  color: #fca5a5;
+  border: 1px solid #ef444440;
+}
+.night .admin .status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f87171;
+}
+.night .admin .status.s1 {
+  background: #10b9811f;
+  color: #6ee7b7;
+  border-color: #10b98140;
+}
+.night .admin .status.s1::before {
+  background: #34d399;
+}
+.night .admin td button {
+  background: #ffffff0c;
+  border: 1px solid #ffffff24;
+  color: #f6f7fa;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  transition: background 0.16s, border-color 0.16s, color 0.16s;
+}
+.night .admin td button:hover {
+  background: #ffffff1c;
+  border-color: #92b8ff66;
+  color: #92b8ff;
+}
+.night .admin nav .light {
+  color: #f6f7fa;
+  background: #ffffff0c;
+  border: 1px solid #ffffff2b;
+  box-shadow: none;
+}
+.night .admin nav .light:hover {
+  background: #ffffff21;
+  color: #fff;
+}
+.logout-dialog {
+  width: min(420px, 92vw);
+  padding: 0;
+  border: 1px solid #292d36;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #191c23, #101216);
+  color: #f6f7fa;
+  box-shadow: 0 28px 80px #00000090;
+  overflow: hidden;
+}
+.logout-dialog::backdrop {
+  background: rgba(6, 8, 12, 0.72);
+  backdrop-filter: blur(6px);
+}
+.logout-dialog-body {
+  padding: 30px 26px 26px;
+  text-align: center;
+}
+.logout-dialog-icon {
+  width: 58px;
+  height: 58px;
+  margin: 0 auto 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(248, 113, 113, 0.28);
+  color: #f87171;
+  box-shadow: 0 0 24px rgba(239, 68, 68, 0.18);
+}
+.logout-dialog-icon svg {
+  width: 24px;
+  height: 24px;
+}
+.logout-dialog-body h2 {
+  margin: 0 0 10px;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+.logout-dialog-body p {
+  margin: 0 auto 24px;
+  max-width: 310px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #aab2bf;
+}
+.logout-dialog-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.logout-dialog-actions .btn {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 11px;
+  justify-content: center;
+  font-size: 14px;
+}
+.logout-dialog-actions .btn.danger {
+  background: linear-gradient(180deg, #ef4444, #dc2626);
+  border: 1px solid #ef4444;
+  color: #ffffff;
+  box-shadow: 0 6px 20px rgba(220, 38, 38, 0.32);
+}
+.logout-dialog-actions .btn.danger:hover {
+  background: linear-gradient(180deg, #f87171, #dc2626);
+  color: #ffffff;
+  box-shadow: 0 8px 24px rgba(220, 38, 38, 0.45);
+}
+.logout-dialog-actions .btn.danger svg {
+  width: 16px;
+  height: 16px;
+}
+.logout-dialog-actions .btn.light {
+  background: #ffffff0c;
+  border: 1px solid #ffffff24;
+  color: #f6f7fa;
+}
+.logout-dialog-actions .btn.light:hover {
+  background: #ffffff1c;
+  color: #ffffff;
+}
+
+/* Admin console obsidian styling matching landing page */
+.night .admin {
+  padding: 40px 0 64px;
+}
+.night .admin .metrics article,
+.night .admin section {
+  background: #13161d;
+  border: 1px solid #292d36;
+  border-radius: 16px;
+}
+.night .admin .metrics i {
+  background: #ffffff0d;
+  color: #92b8ff;
+}
+.night .admin input[type='search'] {
+  background: #0c0e12;
+  color: #f6f7fa;
+  border: 1px solid #292d36;
+}
+.night .admin th,
+.night .admin td {
+  border-color: #292d36;
+}
+.night .admin td small {
+  color: #aab2bf;
+}
+.night .admin nav .btn.light {
+  color: #f6f7fa;
+  background: #ffffff0c;
+  border: 1px solid #ffffff2b;
+}
+.night .admin nav .btn.light:hover {
+  background: #ffffff21;
+}

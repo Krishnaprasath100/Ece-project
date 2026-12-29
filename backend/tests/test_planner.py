@@ -1,4 +1,5 @@
-﻿import sys
+from unittest.mock import patch
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,12 +13,15 @@ from app.planner import RECIPES
 
 class PlannerTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.object(main, "get_database_url", return_value=""))
         old_path = main.DB_PATH
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.addCleanup(setattr, main, "DB_PATH", old_path)
         main.DB_PATH = Path(folder.name) / 'plans.sqlite3'
         self.client = self.enterContext(TestClient(main.app))
+        with patch.dict("os.environ", ECE_ADMIN_KEY="test"):
+            self.client.post("/account/signup", json={"name":"Test","email":"test@example.org","password":"testing1234","setup":"test"}).raise_for_status()
 
     def test_deleted_projects_stay_deleted_after_restart(self):
         projects = self.client.get('/api/projects').json()

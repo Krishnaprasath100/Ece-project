@@ -102,5 +102,12 @@ This file records the project architecture, persistence conventions, and history
 9. **Added Neon PostgreSQL database support**
    - Added `psycopg[binary]>=3.2,<4` to `requirements.txt` and `backend/requirements.txt`, and documented `DATABASE_URL` in `.env.example`.
    - Updated `backend/app/main.py` to automatically connect to Neon PostgreSQL when `DATABASE_URL`, `POSTGRES_URL`, or `NEON_DATABASE_URL` is set, while falling back to SQLite locally. Replaced SQLite-only syntax (`sqlite_sequence`, `lastrowid`, `INSERT OR IGNORE`) with cross-database SQL (`app_meta`, `RETURNING id`, `ON CONFLICT DO NOTHING`, `LOWER(...) LIKE LOWER(...)`).
+10. **Landing page, accounts, obsidian UI theme & auth polish**
+   - Synced `frontend/` static assets into `backend/app/static/` for Vercel FastAPI deployments.
+   - Removed the pause button from the landing page signal animation (`frontend/signal.js`) so it loops continuously, and removed `Workspaces` / `How it works` labels from `frontend/portal.js`.
+   - Seeded default admin account (`admin@gmail.com` / `admin123`) in `backend/app/accounts.py`.
+   - Added `frontend/theme-landing.css` applying the landing page's obsidian dark design across all workspace pages (defaulting to obsidian via `ece-lab-theme-v2`) and styled the Admin console & Members table in `frontend/signal.css`.
+   - Removed the `Home` link from the account dropdown, hid `#replyLanguage`, fixed `.filter-bar .search-input-wrap` styling, and added custom obsidian **Confirm Logout** modals (`frontend/member.js`, `frontend/portal.js`).
+   - Removed `.board-traces` background lines on auth pages and assigned distinct rotatable 3D components (`board-arduino-uno` on Login, `sensor-hc-sr04` on Sign up, `actuator-led` on Forgot password) in `frontend/portal.js` and `frontend/board.js`.
 
 > **Note for future updates:** Append a new dated entry under **Change History Log** whenever features, UI flows, or APIs are added or modified.

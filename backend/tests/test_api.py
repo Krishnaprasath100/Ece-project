@@ -1,3 +1,4 @@
+from unittest.mock import patch
 import unittest
 import tempfile
 from pathlib import Path
@@ -12,10 +13,14 @@ from app import main
 class EceLabApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.enterClassContext(patch.object(main, "get_database_url", return_value=""))
+        cls.addClassCleanup(setattr, main, "DB_PATH", main.DB_PATH)
         cls.temp_dir = tempfile.TemporaryDirectory()
         main.DB_PATH = Path(cls.temp_dir.name) / 'test.sqlite3'
         cls.client = TestClient(main.app)
         cls.client.__enter__()
+        with patch.dict("os.environ", ECE_ADMIN_KEY="test"):
+            cls.client.post("/account/signup", json={"name":"Test","email":"test@example.org","password":"testing1234","setup":"test"}).raise_for_status()
 
     @classmethod
     def tearDownClass(cls):

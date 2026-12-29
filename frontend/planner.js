@@ -1,5 +1,5 @@
 // Keep conversations in browser storage and name each thread by its analyzed project.
-const chatKey = 'ece.conversations.v1';
+const chatKey = 'ece.conversations.v1.' + document.body.dataset.member;
 function freshThread() {
   return { id: crypto.randomUUID(), title: '', messages: [], request: null, draft: null };
 }
@@ -416,7 +416,7 @@ async function bindPlanner() {
     submit.type = busy ? 'button' : 'submit';
     $('#connectAI').disabled = busy;
     $('#connectAI').textContent = model?.configured ? 'AI settings' : 'Connect Gemini';
-    language.hidden = !useAI;
+    language.hidden = true;
     language.disabled = busy;
     mode.querySelector('b').textContent = useAI ? model.model : 'Local planner';
     input.placeholder = useAI

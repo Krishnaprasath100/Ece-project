@@ -1,0 +1,469 @@
+/* ECE LAB — Obsidian Night theme matching the landing page across all workspace views */
+
+body.dark {
+  --bg: #0c0e12;
+  --panel: #13161d;
+  --surface: #13161d;
+  --surface-2: #191d26;
+  --text: #f6f7fa;
+  --muted: #aab2bf;
+  --line: #292d36;
+  --blue: #92b8ff;
+  --accent: #92b8ff;
+  --tint: #1b1f29;
+  background: #0c0e12;
+  color: #f6f7fa;
+}
+
+body.dark #pageContent {
+  --hint: #aab2bf;
+  --tint: #1b1f29;
+  --accent: #92b8ff;
+}
+
+/* App shell: sidebar, topbar, footer */
+body.dark .sidebar {
+  background: #0c0e12;
+  border-right: 1px solid #292d36;
+}
+
+body.dark .topbar {
+  background: rgba(12, 14, 18, 0.88);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid #292d36;
+}
+
+body.dark .app-footer {
+  background: #0c0e12;
+  border-top: 1px solid #292d36;
+  color: #aab2bf;
+}
+
+body.dark .brand {
+  color: #f6f7fa;
+}
+
+body.dark .brand-mark {
+  background: #262b33;
+  color: #f6f7fa;
+  box-shadow: inset 0 0 0 1px #ffffff23;
+}
+
+body.dark .workspace-label {
+  color: #7c8596;
+}
+
+body.dark .nav-item {
+  color: #aab2bf;
+}
+
+body.dark .nav-item:hover {
+  background: #ffffff0a;
+  color: #f6f7fa;
+}
+
+body.dark .nav-item.active {
+  background: #1b1f29;
+  color: #f6f7fa;
+  box-shadow: inset 0 0 0 1px #ffffff1c;
+}
+
+body.dark .nav-item.active .nav-icon {
+  color: #92b8ff;
+}
+
+body.dark .nav-status {
+  background: #ffffff12;
+  color: #92b8ff;
+  border: 1px solid #ffffff1a;
+}
+
+body.dark .topbar .breadcrumbs {
+  color: #aab2bf;
+}
+
+body.dark .topbar .breadcrumbs b {
+  color: #f6f7fa;
+}
+
+body.dark .global-search {
+  background: #13161d;
+  border: 1px solid #292d36;
+  color: #aab2bf;
+}
+
+body.dark .global-search:focus-within {
+  border-color: #92b8ff;
+  box-shadow: 0 0 0 3px #92b8ff22;
+}
+
+body.dark .global-search input {
+  color: #f6f7fa;
+}
+
+body.dark .global-search input::placeholder {
+  color: #7c8596;
+}
+
+body.dark .global-search kbd {
+  background: #1b1f29;
+  border-color: #292d36;
+  color: #aab2bf;
+}
+
+/* Account / Member menu */
+body.dark .member-menu summary {
+  background: #1b1f29;
+  color: #f6f7fa;
+  border: 1px solid #ffffff24;
+}
+
+body.dark .member-menu summary:hover {
+  background: #262b38;
+}
+
+body.dark .member-menu > div {
+  background: #13161d;
+  border: 1px solid #292d36;
+  box-shadow: 0 16px 40px #00000080;
+}
+
+body.dark .member-menu a,
+body.dark .member-menu button {
+  color: #f6f7fa;
+}
+
+body.dark .member-menu :is(a, button):hover {
+  background: #ffffff12;
+  color: #92b8ff;
+}
+
+/* Buttons — matching landing page .night .btn & .landing .light */
+body.dark .button-primary,
+body.dark .top-create {
+  background: #f2f5fa;
+  color: #12161d;
+  border: 1px solid #f2f5fa;
+  box-shadow: 0 2px 12px #ffffff14;
+}
+
+body.dark .button-primary:hover,
+body.dark .top-create:hover {
+  background: #c2d9ff;
+  border-color: #c2d9ff;
+  color: #12161d;
+  box-shadow: 0 4px 16px #92b8ff2e;
+}
+
+body.dark .button-secondary,
+body.dark .icon-button {
+  background: #ffffff0c;
+  color: #f6f7fa;
+  border: 1px solid #ffffff24;
+}
+
+body.dark .button-secondary:hover,
+body.dark .icon-button:hover {
+  background: #ffffff1c;
+  border-color: #ffffff38;
+  color: #fff;
+}
+
+body.dark .text-link {
+  color: #92b8ff;
+}
+
+body.dark .text-link:hover {
+  color: #c2d9ff;
+}
+
+/* Project Assistant landing spotlight & chat */
+body.dark .main-area:has(.plan-grid) {
+  background:
+    radial-gradient(ellipse 68% 52% at 50% 24%, #262b35 0%, #14171f 44%, #0c0e12 80%),
+    #0c0e12;
+}
+
+body.dark .assistant-emblem {
+  background: #262b33;
+  color: #f6f7fa;
+  box-shadow:
+    0 8px 28px #00000066,
+    inset 0 0 0 1px #ffffff28;
+}
+
+body.dark .chat-start h1 {
+  color: #f6f7fa;
+}
+
+body.dark .chat-start em {
+  color: #92b8ff;
+}
+
+body.dark .chat-start p,
+body.dark .starter-label,
+body.dark #chatFoot {
+  color: #aab2bf;
+}
+
+body.dark #planForm {
+  background: #13161d;
+  border: 1px solid #292d36;
+  box-shadow: 0 14px 40px #00000055;
+}
+
+body.dark #planForm:focus-within {
+  border-color: #92b8ff;
+  box-shadow:
+    0 0 0 3px #92b8ff1f,
+    0 14px 40px #00000066;
+}
+
+body.dark #ideaInput {
+  color: #f6f7fa;
+}
+
+body.dark #ideaInput::placeholder {
+  color: #7c8596;
+}
+
+body.dark #chatMode {
+  background: #1b1f29;
+  color: #f6f7fa;
+  border: 1px solid #292d36;
+}
+
+body.dark .starter-list button {
+  background: #13161d;
+  border: 1px solid #292d36;
+  color: #f6f7fa;
+}
+
+body.dark .starter-list button:hover {
+  border-color: #92b8ff88;
+  background: #191d27;
+  box-shadow: 0 10px 28px #00000055;
+}
+
+body.dark .plan-user {
+  background: #1e2a42;
+  border: 1px solid #92b8ff38;
+  color: #f6f7fa;
+}
+
+body.dark .bot-name {
+  color: #92b8ff;
+}
+
+body.dark .plan-grid .panel,
+body.dark .lab-run {
+  background: #13161d;
+  border: 1px solid #292d36;
+}
+
+body.dark .plan-kicker {
+  color: #92b8ff;
+}
+
+body.dark #modeMenu,
+body.dark #pastChats {
+  background: #13161d;
+  border: 1px solid #292d36;
+  box-shadow: 0 16px 44px #00000075;
+}
+
+body.dark #modeMenu button:hover,
+body.dark #pastChats button:hover {
+  background: #1b1f29;
+}
+
+/* Cards, notices, toolbars, rails, panels across all pages */
+body.dark #pageContent :is(
+  .doc-card,
+  .library-card,
+  .project-card,
+  .learning-item,
+  .assistant-context,
+  .assistant-thread,
+  .profile-form,
+  .lesson-sheet,
+  .circuit-toolbar,
+  .tool-rail,
+  .property-panel,
+  .circuit-stage,
+  .pcb-stage,
+  .scene-wrap,
+  .sim-picker,
+  .sim-stage,
+  .code-editor-shell,
+  .empty-state
+) {
+  background: #13161d;
+  border-color: #292d36;
+  color: #f6f7fa;
+}
+
+body.dark #pageContent :is(.notice, .engineering-notice) {
+  background: #171b24;
+  border: 1px solid #292d36;
+  color: #cfd6e3;
+}
+
+body.dark #pageContent .open-project {
+  background: #f2f5fa;
+  color: #12161d;
+}
+
+body.dark #pageContent .open-project:hover {
+  background: #c2d9ff;
+  color: #12161d;
+}
+
+body.dark #pageContent .save-button {
+  background: #ffffff0c;
+  border: 1px solid #ffffff20;
+  color: #f6f7fa;
+}
+
+body.dark #pageContent .save-button.saved {
+  background: #92b8ff1f;
+  border-color: #92b8ff55;
+  color: #92b8ff;
+}
+
+body.dark .filter-bar .search-input-wrap {
+  background: #13161d;
+  border: 1px solid #292d36;
+  border-radius: 10px;
+  color: #8c96a8;
+  transition: border-color 0.16s, box-shadow 0.16s;
+}
+
+body.dark .filter-bar .search-input-wrap:focus-within {
+  border-color: #92b8ff;
+  box-shadow: 0 0 0 3px #92b8ff22;
+}
+
+body.dark .filter-bar .search-input-wrap input {
+  background: transparent;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  color: #f6f7fa;
+}
+
+body.dark .filter-bar .search-input-wrap input::placeholder {
+  color: #7c8596;
+}
+
+body.dark .filter-bar select,
+body.dark .circuit-toolbar input,
+body.dark .circuit-toolbar select,
+body.dark .property-panel input,
+body.dark .property-panel select,
+body.dark .rail-search,
+body.dark .profile-form input,
+body.dark .profile-form select,
+body.dark .assistant-form textarea {
+  background: #13161d;
+  border: 1px solid #292d36;
+  color: #f6f7fa;
+}
+
+#replyLanguage {
+  display: none !important;
+}
+
+/* Circuit 2D & 3D bench */
+body.dark .circuit-viewport {
+  background:
+    radial-gradient(#2c3240 1px, transparent 1px) 0 0 / 22px 22px,
+    #0c0e12;
+}
+
+body.dark .circuit-node {
+  background: #13161d;
+  border-color: #2f3542;
+  color: #f6f7fa;
+}
+
+body.dark .circuit-node.selected {
+  border-color: #92b8ff;
+  box-shadow: 0 0 0 2px #92b8ff33;
+}
+
+body.dark .labViewport {
+  background:
+    radial-gradient(#2c3240 1px, transparent 1px) 0 0 / 21px 21px,
+    linear-gradient(145deg, #13161d, #0c0e12);
+}
+
+body.dark .labMode,
+body.dark .labControls {
+  background: #13161d;
+  border-color: #292d36;
+}
+
+body.dark .labMode button[aria-pressed='true'],
+body.dark .labPins button[aria-pressed='true'],
+body.dark .circuit-history-filters [data-history-scope][aria-pressed='true'] {
+  background: #f2f5fa;
+  border-color: #f2f5fa;
+  color: #12161d;
+}
+
+body.dark .labTag.active {
+  background: #f2f5fa;
+  color: #12161d;
+}
+
+/* Code Studio */
+body.dark .editor-top,
+body.dark .editor-footer {
+  background: #0f1218;
+  border-color: #292d36;
+}
+
+body.dark .code-body,
+body.dark #codeEditor,
+body.dark .line-numbers {
+  background: #0c0e12;
+  color: #f6f7fa;
+}
+
+body.dark .line-numbers {
+  color: #6b7485;
+  border-right: 1px solid #292d36;
+}
+
+/* Dialogs & Toast */
+body.dark .project-dialog,
+body.dark .component-viewer-dialog,
+body.dark .circuit-history-dialog,
+body.dark .connect-dialog {
+  background: #13161d;
+  border: 1px solid #292d36;
+  color: #f6f7fa;
+}
+
+body.dark .project-dialog input,
+body.dark .project-dialog select,
+body.dark .project-dialog textarea,
+body.dark .connect-dialog input,
+body.dark .connect-dialog select {
+  background: #0c0e12;
+  border: 1px solid #292d36;
+  color: #f6f7fa;
+}
+
+body.dark .circuit-history-filters,
+body.dark .history-code-details {
+  background: #0c0e12;
+  border-color: #292d36;
+}
+
+body.dark .toast {
+  background: #f2f5fa;
+  color: #12161d;
+  box-shadow: 0 12px 30px #00000080;
+}

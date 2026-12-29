@@ -1,5 +1,6 @@
 ﻿import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -7,15 +8,25 @@ from unittest.mock import AsyncMock, patch
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from app.main import app
+from app import main
 
 
 @patch.dict(os.environ, {"ECE_GEMINI_KEY": "", "ECE_GEMINI_MODEL": ""})
 class ChatTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        folder = cls.enterClassContext(tempfile.TemporaryDirectory())
+        cls.enterClassContext(patch.object(main, "get_database_url", return_value=""))
+        cls.enterClassContext(patch.object(main, "DB_PATH", Path(folder) / "test.db"))
+        cls.client = cls.enterClassContext(TestClient(main.app))
+        cls.client.post("/account/signup", json={
+            "name": "Test", "email": "test@example.org", "password": "testing1234"
+        }).raise_for_status()
+
     def test_server_gemini_conversation(self):
         from httpx import Request, Response
         os.environ["ECE_GEMINI_KEY"] = "private-test-key"
-        client = TestClient(app)
+        client = self.client
         status = client.get("/api/chat/status").json()
         self.assertNotIn("private-test-key", str(status))
         self.assertEqual(status["provider"], "gemini")
@@ -33,7 +44,7 @@ class ChatTests(unittest.TestCase):
 
     @patch.dict(os.environ, {"ECE_CHAT_URL": "", "ECE_CHAT_MODEL": ""})
     def test_local_default(self):
-        client = TestClient(app)
+        client = self.client
         self.assertEqual(client.get('/api/chat/status').json(), {'configured': False})
         result = client.post('/api/chat', json={'messages': [{'role': 'user', 'content': 'hi'}]})
         self.assertEqual(result.status_code, 503)
@@ -41,7 +52,7 @@ class ChatTests(unittest.TestCase):
     @patch.dict(os.environ, {"ECE_CHAT_URL": "https://example.org/chat/completions",
                              "ECE_CHAT_MODEL": "mock", "ECE_CHAT_KEY": "private"})
     def test_chat_history_and_key(self):
-        client = TestClient(app)
+        client = self.client
         self.assertNotIn('private', client.get('/api/chat/status').text)
         messages = [{'role': 'user', 'content': 'Explain LEDs'},
                     {'role': 'assistant', 'content': 'Light emitting diodes'},
@@ -58,7 +69,7 @@ class ChatTests(unittest.TestCase):
     @patch.dict(os.environ, {"ECE_CHAT_URL": "", "ECE_CHAT_MODEL": ""})
     def test_language_and_preview(self):
         from httpx import Request, Response
-        client = TestClient(app)
+        client = self.client
         for provider, host in [('openai','api.openai.com'),('gemini','generativelanguage.googleapis.com')]:
             with self.subTest(provider=provider), patch('httpx.AsyncClient.post', new_callable=AsyncMock) as post:
                 answer = 'சரி!\n[[PLAN: Parking distance indicator | below 30]]'
@@ -93,7 +104,7 @@ class ChatTests(unittest.TestCase):
         with patch("httpx.AsyncClient.get", new_callable=AsyncMock) as get:
             get.return_value = Response(200, request=Request("GET","https://example.org"),
                 json={"data":[{"id":"gpt-example"},{"id":"gpt-image-test"},{"id":"gpt-realtime-test"},{"id":"embedding"}]})
-            result = TestClient(app).get("/api/chat/models/openai",headers={"Authorization":"Bearer test-only-key"})
+            result = self.client.get("/api/chat/models/openai",headers={"Authorization":"Bearer test-only-key"})
             self.assertEqual(result.json(), {"models":["gpt-example"]})
             self.assertEqual(get.call_args.kwargs["headers"], {"Authorization":"Bearer test-only-key"})
 
@@ -105,14 +116,14 @@ class ChatTests(unittest.TestCase):
                  "nextPageToken":"second"},
                 {"models":[{"name":"models/gemini-y","supportedGenerationMethods":["generateContent"]},
                            {"name":"models/gemini-z","supportedGenerationMethods":["embedContent"]}]}]]
-            result = TestClient(app).get("/api/chat/models/gemini",headers={"Authorization":"Bearer test-only-key"})
+            result = self.client.get("/api/chat/models/gemini",headers={"Authorization":"Bearer test-only-key"})
             self.assertEqual(result.json(),{"models":["gemini-y","gemini-x"]})
             self.assertEqual(get.call_args.kwargs["params"]["pageToken"],"second")
             self.assertEqual(get.call_args.kwargs["headers"],{"x-goog-api-key":"test-only-key"})
 
     def test_gemini_failures(self):
         from httpx import Request, Response, ReadTimeout
-        client = TestClient(app)
+        client = self.client
         body = {"provider": "gemini", "model": "gemini-example",
                 "messages": [{"role": "user", "content": "hi"}]}
         headers = {"Authorization": "Bearer fake-test-only"}
@@ -140,7 +151,7 @@ class ChatTests(unittest.TestCase):
     def test_gemini_unavailable(self, post, sleep):
         from httpx import Request, Response
         from unittest.mock import call
-        client = TestClient(app)
+        client = self.client
         body = {"provider": "gemini", "model": "gemini-example",
                 "messages": [{"role": "user", "content": "hi"}]}
 

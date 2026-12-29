@@ -2,14 +2,15 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import sqlite3
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Any, Literal
 
-from . import chat, planner
+from . import accounts, chat, planner
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, Request, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -772,6 +773,7 @@ def _init_db(db: Any, is_postgres: bool = False) -> None:
             pin_name TEXT NOT NULL, metadata_json TEXT NOT NULL DEFAULT '{{}}',
             FOREIGN KEY(microcontroller_id) REFERENCES microcontrollers(id)
         )""")
+    accounts.schema(db, pk, is_postgres)
     # Retain seed marker in app_meta so deleting all projects never re-seeds on restart.
     seeded = db.execute("SELECT 1 FROM app_meta WHERE key=?", ("projects_seeded",)).fetchone()
     if not seeded:
@@ -834,18 +836,52 @@ def connect():
     finally:
         db.close()
 
+def setup_key() -> str:
+    configured = os.environ.get("ECE_ADMIN_KEY", "")
+    if configured or get_database_url() or os.environ.get("VERCEL"):
+        return configured
+    path = DB_PATH.with_name("admin-setup.txt")
+    try:
+        with path.open("x", encoding="ascii") as file:
+            file.write(secrets.token_urlsafe(24))
+    except FileExistsError:
+        pass
+    return path.read_text(encoding="ascii").strip()
+
+
 def initialize() -> None:
     global _INITIALIZED_DB_KEY
     _INITIALIZED_DB_KEY = None
-    with connect():
-        pass
+    with connect() as db:
+        if not db.execute("SELECT 1 FROM members WHERE admin=1").fetchone():
+            setup_key()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     initialize()
     yield
 
+def authorize(request: Request):
+    path = request.scope["route"].path
+    if request.method != "GET" and request.headers.get("sec-fetch-site") in ("cross-site", "same-site"):
+        raise HTTPException(403, "Open ECE LAB directly to continue.")
+    if not path.startswith("/api/") or path == "/api/health":
+        return
+    member = current_member(request)
+    if not member:
+        raise HTTPException(401, "Log in to continue.")
+    if path.startswith("/api/admin/") and not member["admin"]:
+        raise HTTPException(403, "Administrator access required.")
+    request.state.uid = member["id"]
+    if "project_id" in request.path_params:
+        with connect() as db:
+            if not db.execute("SELECT id FROM projects WHERE id=? AND owner_id=?",
+                              (request.path_params["project_id"], member["id"])).fetchone():
+                raise HTTPException(404, "Project not found")
+
+
 app = FastAPI(
+          dependencies=[Depends(authorize)],
           title="ECE LAB API",
           version="0.2.0",
           description="Local project, catalogue, circuit workspace, firmware source, virtual demo, and preview persistence API.",
@@ -875,14 +911,14 @@ def health() -> dict[str, Any]:
     }
 
 @app.get("/api/dashboard")
-def dashboard() -> dict[str, Any]:
+def dashboard(request: Request) -> dict[str, Any]:
     with connect() as db:
-        total = db.execute("SELECT COUNT(*) FROM projects").fetchone()[0]
-        saved = db.execute("SELECT COUNT(*) FROM projects WHERE saved=1").fetchone()[0]
-        simulations = db.execute("SELECT COUNT(*) FROM simulation_sessions").fetchone()[0]
+        total = db.execute("SELECT COUNT(*) FROM projects WHERE owner_id=?", (request.state.uid,)).fetchone()[0]
+        saved = db.execute("SELECT COUNT(*) FROM projects WHERE saved=1 AND owner_id=?", (request.state.uid,)).fetchone()[0]
+        simulations = db.execute("SELECT COUNT(*) FROM simulation_sessions WHERE owner_id=?", (request.state.uid,)).fetchone()[0]
         component_count = db.execute("SELECT COUNT(*) FROM components").fetchone()[0]
-        recent = db.execute("SELECT * FROM projects ORDER BY created_at DESC, id DESC LIMIT 4").fetchall()
-        popular = [db.execute("SELECT * FROM projects WHERE title=? ORDER BY id LIMIT 1", (seed["title"],)).fetchone() for seed in PROJECT_SEED[:3]]
+        recent = db.execute("SELECT * FROM projects WHERE owner_id=? ORDER BY created_at DESC, id DESC LIMIT 4", (request.state.uid,)).fetchall()
+        popular = [db.execute("SELECT * FROM projects WHERE title=? AND owner_id=? ORDER BY id LIMIT 1", (seed["title"], request.state.uid)).fetchone() for seed in PROJECT_SEED[:3]]
     return {
         "stats": {
             "projects": total,
@@ -897,13 +933,14 @@ def dashboard() -> dict[str, Any]:
 
 @app.get("/api/projects")
 def list_projects(
+    request: Request,
     q: str = Query(default="", max_length=120),
     category: str = Query(default="", max_length=80),
     level: str = Query(default="", max_length=40),
     saved: bool | None = None,
 ) -> list[dict[str, Any]]:
-    sql = "SELECT * FROM projects WHERE (LOWER(title) LIKE LOWER(?) OR LOWER(summary) LIKE LOWER(?) OR LOWER(category) LIKE LOWER(?)) AND (?='' OR category=?) AND (?='' OR level=?)"
-    values: list[Any] = [f"%{q}%", f"%{q}%", f"%{q}%", category, category, level, level]
+    sql = "SELECT * FROM projects WHERE owner_id=? AND (LOWER(title) LIKE LOWER(?) OR LOWER(summary) LIKE LOWER(?) OR LOWER(category) LIKE LOWER(?)) AND (?='' OR category=?) AND (?='' OR level=?)"
+    values: list[Any] = [request.state.uid, f"%{q}%", f"%{q}%", f"%{q}%", category, category, level, level]
     if saved is not None:
         sql += " AND saved=?"
         values.append(int(saved))
@@ -912,11 +949,11 @@ def list_projects(
         return [project_row(row) for row in db.execute(sql, values).fetchall()]
 
 @app.post("/api/projects", status_code=201)
-def create_project(payload: ProjectCreate) -> dict[str, Any]:
+def create_project(request: Request, payload: ProjectCreate) -> dict[str, Any]:
     with connect() as db:
         new_id = db.execute(
-            "INSERT INTO projects(title,category,level,summary,board) VALUES(?,?,?,?,?) RETURNING id",
-            (payload.title.strip(), payload.category, payload.level, payload.summary.strip(), payload.board),
+            "INSERT INTO projects(title,category,level,summary,board,owner_id) VALUES(?,?,?,?,?,?) RETURNING id",
+            (payload.title.strip(), payload.category, payload.level, payload.summary.strip(), payload.board, request.state.uid),
         ).fetchone()[0]
         if payload.circuit is not None:
             workspace_json = payload.circuit.model_dump_json()
@@ -953,14 +990,14 @@ def update_project(project_id: int, payload: ProjectUpdate) -> dict[str, Any]:
     return project_row(updated)
 
 @app.post("/api/projects/{project_id}/duplicate", status_code=201)
-def duplicate_project(project_id: int) -> dict[str, Any]:
+def duplicate_project(request: Request, project_id: int) -> dict[str, Any]:
     with connect() as db:
         row = db.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="Project not found")
         new_id = db.execute(
-            "INSERT INTO projects(title,category,level,summary,board) VALUES(?,?,?,?,?) RETURNING id",
-            (f"{row['title']} copy", row['category'], row['level'], row['summary'], row['board']),
+            "INSERT INTO projects(title,category,level,summary,board,owner_id) VALUES(?,?,?,?,?,?) RETURNING id",
+            (f"{row['title']} copy", row['category'], row['level'], row['summary'], row['board'], request.state.uid),
         ).fetchone()[0]
         db.execute("INSERT INTO guided_plans SELECT ?,plan_json FROM guided_plans WHERE project_id=?", (new_id,project_id))
         for workspace in db.execute("SELECT kind,workspace_json FROM visual_workspaces WHERE project_id=?", (project_id,)).fetchall():
@@ -1040,24 +1077,24 @@ def record_circuit_history(db: Any, project_id: int, workspace_json: str) -> Non
         )
 
 @app.get("/api/circuit-history")
-def list_circuit_history(project_id: int | None = None, limit: int = Query(default=40, ge=1, le=100)) -> list[dict[str, Any]]:
+def list_circuit_history(request: Request, project_id: int | None = None, limit: int = Query(default=40, ge=1, le=100)) -> list[dict[str, Any]]:
     with connect() as db:
         if project_id is not None:
             rows = db.execute(
                 """SELECT h.*, p.title AS current_title, p.board AS current_board
                    FROM circuit_history h
-                   LEFT JOIN projects p ON p.id = h.project_id
+                   JOIN projects p ON p.id = h.project_id AND p.owner_id=?
                    WHERE h.project_id=?
                    ORDER BY h.created_at DESC, h.id DESC LIMIT ?""",
-                (project_id, limit),
+                (request.state.uid, project_id, limit),
             ).fetchall()
         else:
             rows = db.execute(
                 """SELECT h.*, p.title AS current_title, p.board AS current_board
                    FROM circuit_history h
-                   LEFT JOIN projects p ON p.id = h.project_id
+                   JOIN projects p ON p.id = h.project_id AND p.owner_id=?
                    ORDER BY h.created_at DESC, h.id DESC LIMIT ?""",
-                (limit,),
+                (request.state.uid, limit),
             ).fetchall()
         seen_projects: set[int] = set()
         entries: list[dict[str, Any]] = []
@@ -1087,11 +1124,12 @@ def list_circuit_history(project_id: int | None = None, limit: int = Query(defau
         ws_sql = (
             """SELECT cw.project_id, cw.workspace_json, cw.updated_at, p.title, p.board
                FROM circuit_workspaces cw
-               JOIN projects p ON p.id = cw.project_id"""
+               JOIN projects p ON p.id = cw.project_id AND p.owner_id=?"""
             + (" WHERE cw.project_id=?" if project_id is not None else "")
             + " ORDER BY cw.updated_at DESC, cw.project_id DESC"
         )
-        ws_rows = db.execute(ws_sql, (project_id,) if project_id is not None else ()).fetchall()
+        params = (request.state.uid, project_id) if project_id is not None else (request.state.uid,)
+        ws_rows = db.execute(ws_sql, params).fetchall()
         for row in ws_rows:
             pid = row["project_id"]
             if pid in seen_projects:
@@ -1117,9 +1155,9 @@ def list_circuit_history(project_id: int | None = None, limit: int = Query(defau
     return entries[:limit]
 
 @app.delete("/api/circuit-history/{history_id}")
-def delete_circuit_history(history_id: int) -> dict[str, bool]:
+def delete_circuit_history(request: Request, history_id: int) -> dict[str, bool]:
     with connect() as db:
-        cursor = db.execute("DELETE FROM circuit_history WHERE id=?", (history_id,))
+        cursor = db.execute("DELETE FROM circuit_history WHERE id=? AND project_id IN (SELECT id FROM projects WHERE owner_id=?)", (history_id, request.state.uid))
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="History entry not found")
     return {"deleted": True}
@@ -1273,7 +1311,7 @@ def preview_plan(payload: planner.Request):
 
 
 @app.post("/api/planner/build", status_code=201)
-def create_guided_project(payload: planner.Request):
+def create_guided_project(request: Request, payload: planner.Request):
     plan = planner.plan(payload)
     if "choices" in plan:
         raise HTTPException(422, detail=plan["answer"])
@@ -1285,8 +1323,8 @@ def create_guided_project(payload: planner.Request):
     title = plan["title"] if payload.previous else payload.idea.strip().splitlines()[0][:120]
     with connect() as db:
         project_id = db.execute(
-            "INSERT INTO projects(title,category,level,summary,board,saved) VALUES(?,?,?,?,?,1) RETURNING id",
-            (title, "Guided prototype", "Beginner", plan["goal"], plan["board"]),
+            "INSERT INTO projects(title,category,level,summary,board,saved,owner_id) VALUES(?,?,?,?,?,1,?) RETURNING id",
+            (title, "Guided prototype", "Beginner", plan["goal"], plan["board"], request.state.uid),
         ).fetchone()[0]
         db.execute("INSERT INTO guided_plans VALUES(?,?)", (project_id, json.dumps(plan)))
         circuit_json = json.dumps(circuit.model_dump())
@@ -1309,13 +1347,13 @@ def project_plan(project_id: int):
 
 
 @app.post("/api/assistant")
-def assistant(payload: dict[str, str]) -> dict[str, Any]:
+def assistant(request: Request, payload: dict[str, str]) -> dict[str, Any]:
     query = (payload.get("query") or "").strip()[:300]
     if not query:
         raise HTTPException(status_code=422, detail="Enter a question first")
     terms = {part.lower() for part in query.replace("?", " ").replace(",", " ").split() if len(part) > 2}
     with connect() as db:
-        projects = [project_row(row) for row in db.execute("SELECT * FROM projects ORDER BY id").fetchall()]
+        projects = [project_row(row) for row in db.execute("SELECT * FROM projects WHERE owner_id=? ORDER BY id", (request.state.uid,)).fetchall()]
     project_hits = [p for p in projects if terms & set(f"{p['title']} {p['category']} {p['summary']} {p['board']}".lower().split())]
     component_hits = list({item["id"]:item for term in terms for item in list_components(q=term, category="")}.values())
     pin_question = any(word in query.lower() for word in ("pin", "connect", "wire", "gpio", "voltage", "current"))
@@ -1375,18 +1413,19 @@ def save_visual_workspace(project_id: int, kind: Literal["assembly", "pcb"], pay
     return {"project_id":project_id,"kind":kind,**workspace,"saved":True}
 
 @app.get("/api/simulations")
-def list_simulations() -> list[dict[str, Any]]:
+def list_simulations(request: Request) -> list[dict[str, Any]]:
     with connect() as db:
-        return [dict(row) for row in db.execute("SELECT * FROM simulation_sessions ORDER BY id DESC LIMIT 20").fetchall()]
+        return [dict(row) for row in db.execute("SELECT * FROM simulation_sessions WHERE owner_id=? ORDER BY id DESC LIMIT 20", (request.state.uid,)).fetchall()]
 
 @app.post("/api/simulations", status_code=201)
-def record_simulation(payload: DemoSessionIn, project_id: int | None = None) -> dict[str, Any]:
+def record_simulation(request: Request, payload: DemoSessionIn, project_id: int | None = None) -> dict[str, Any]:
     if project_id is not None:
-        require_project(project_id)
+        if require_project(project_id)["owner_id"] != request.state.uid:
+            raise HTTPException(404, "Project not found")
     with connect() as db:
         sim_id = db.execute(
-            "INSERT INTO simulation_sessions(project_id,demo_id,output_summary) VALUES(?,?,?) RETURNING id",
-            (project_id, payload.demo_id, payload.output_summary.strip()),
+            "INSERT INTO simulation_sessions(project_id,demo_id,output_summary,owner_id) VALUES(?,?,?,?) RETURNING id",
+            (project_id, payload.demo_id, payload.output_summary.strip(), request.state.uid),
         ).fetchone()[0]
         row = db.execute("SELECT * FROM simulation_sessions WHERE id=?", (sim_id,)).fetchone()
     return dict(row)
@@ -1516,5 +1555,6 @@ FRONTEND = next(
     ),
     Path(__file__).resolve().parent / "static",
 )
+current_member = accounts.install(app, connect, FRONTEND, setup_key)
 if FRONTEND.exists():
     app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="frontend")

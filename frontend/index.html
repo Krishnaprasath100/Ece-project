@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f4f7fb" />
+    <meta name="theme-color" content="#0c0e12" />
     <meta
       name="description"
       content="ECE LAB — a practical engineering workspace for electronics and embedded projects."
@@ -20,6 +20,8 @@
     <link rel="stylesheet" href="/polish.css?v=6" />
     <link rel="stylesheet" href="/workspace.css?v=6" />
     <link rel="stylesheet" href="/bench.css?v=2" />
+    <link rel="stylesheet" href="/member.css?v=3" />
+    <link rel="stylesheet" href="/theme-landing.css?v=3" />
   </head>
   <body>
     <a class="skip-link" href="#pageContent">Skip to workspace</a>
@@ -202,6 +204,15 @@
               ◐
             </button>
             <button class="top-create" id="createProject"><span>＋</span> New project</button>
+            <details class="member-menu">
+              <summary aria-label="Account" title="Account">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg>
+              </summary>
+              <div>
+                <a href="/admin">Admin console</a>
+                <button id="signOut">Log out</button>
+              </div>
+            </details>
           </div>
         </header>
         <section class="page-content" id="pageContent" aria-live="polite"></section>
@@ -377,12 +388,13 @@
       </div>
     </dialog>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="/member.js?v=4" defer></script>
     <script src="/models.js?v=20261225-polish" defer></script>
     <script src="/connection.js?v=5" defer></script>
     <script src="/conversation.js?v=1" defer></script>
     <script src="/chat-parts.js?v=3" defer></script>
-    <script src="/planner.js?v=12" defer></script>
+    <script src="/planner.js?v=14" defer></script>
     <script src="/bench.js?v=4" defer></script>
-    <script src="/app.js?v=workspace16" defer></script>
+    <script src="/app.js?v=workspace19" defer></script>
   </body>
 </html>
