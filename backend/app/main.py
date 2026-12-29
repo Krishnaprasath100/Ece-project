@@ -18,7 +18,63 @@ ROOT = Path(__file__).resolve().parents[2]
 _DEFAULT_DB = "/tmp/ece_lab.sqlite3" if os.environ.get("VERCEL") else "database/ece_lab.sqlite3"
 DATABASE_SETTING = Path(os.environ.get("ECE_LAB_DB_PATH", _DEFAULT_DB))
 DB_PATH = DATABASE_SETTING if DATABASE_SETTING.is_absolute() else ROOT / DATABASE_SETTING
-_INITIALIZED_DB_PATH: Path | None = None
+_INITIALIZED_DB_KEY: str | None = None
+
+def get_database_url() -> str:
+    url = (
+        os.environ.get("DATABASE_URL")
+        or os.environ.get("POSTGRES_URL")
+        or os.environ.get("NEON_DATABASE_URL")
+        or ""
+    ).strip()
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    return url
+
+class _PgRow(dict):
+    def __getitem__(self, key: Any) -> Any:
+        if isinstance(key, int):
+            return list(self.values())[key]
+        return super().__getitem__(key)
+
+class _PgCursor:
+    def __init__(self, cursor: Any) -> None:
+        self._cursor = cursor
+
+    @property
+    def rowcount(self) -> int:
+        return self._cursor.rowcount
+
+    def fetchone(self) -> _PgRow | None:
+        row = self._cursor.fetchone()
+        return _PgRow(row) if row is not None else None
+
+    def fetchall(self) -> list[_PgRow]:
+        return [_PgRow(row) for row in self._cursor.fetchall()]
+
+class _PgConnection:
+    def __init__(self, conn: Any) -> None:
+        self._conn = conn
+
+    @staticmethod
+    def _adapt(sql: str) -> str:
+        adapted = sql.replace("?", "%s")
+        if "to_char(" not in adapted:
+            adapted = adapted.replace(
+                "CURRENT_TIMESTAMP",
+                "to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')",
+            )
+        return adapted
+
+    def execute(self, sql: str, params: Any = ()) -> _PgCursor:
+        cur = self._conn.cursor()
+        cur.execute(self._adapt(sql), params)
+        return _PgCursor(cur)
+
+    def executemany(self, sql: str, seq_of_params: Any) -> _PgCursor:
+        cur = self._conn.cursor()
+        cur.executemany(self._adapt(sql), seq_of_params)
+        return _PgCursor(cur)
 
 PROJECT_SEED = [{'title': 'IoT air quality monitor',
                      'category': 'Internet of Things',
@@ -652,100 +708,135 @@ class DemoSessionIn(BaseModel):
     demo_id: Literal["rc-car", "water-level", "fire-alarm"]
     output_summary: str = Field(default="", max_length=500)
 
-def _init_db(db: sqlite3.Connection) -> None:
-    db.execute("""CREATE TABLE IF NOT EXISTS projects (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, category TEXT NOT NULL,
+def _init_db(db: Any, is_postgres: bool = False) -> None:
+    pk = "SERIAL PRIMARY KEY" if is_postgres else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    now_default = (
+        "(to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'))"
+        if is_postgres
+        else "CURRENT_TIMESTAMP"
+    )
+    db.execute("CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    db.execute(f"""CREATE TABLE IF NOT EXISTS projects (
+            id {pk}, title TEXT NOT NULL, category TEXT NOT NULL,
             level TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', board TEXT NOT NULL DEFAULT 'Unselected',
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, saved INTEGER NOT NULL DEFAULT 0 CHECK(saved IN (0,1))
+            created_at TEXT NOT NULL DEFAULT {now_default}, saved INTEGER NOT NULL DEFAULT 0 CHECK(saved IN (0,1))
         )""")
     db.execute("""CREATE TABLE IF NOT EXISTS guided_plans (
             project_id INTEGER PRIMARY KEY, plan_json TEXT NOT NULL
         )""")
-    db.execute("""CREATE TABLE IF NOT EXISTS circuit_workspaces (
+    db.execute(f"""CREATE TABLE IF NOT EXISTS circuit_workspaces (
             project_id INTEGER PRIMARY KEY, workspace_json TEXT NOT NULL,
-            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            updated_at TEXT NOT NULL DEFAULT {now_default}
         )""")
-    db.execute("""CREATE TABLE IF NOT EXISTS circuit_history (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+    db.execute(f"""CREATE TABLE IF NOT EXISTS circuit_history (
+            id {pk},
             project_id INTEGER NOT NULL,
             project_title TEXT NOT NULL,
             board TEXT NOT NULL DEFAULT 'Unselected',
             workspace_json TEXT NOT NULL,
             firmware_json TEXT NOT NULL DEFAULT '[]',
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            created_at TEXT NOT NULL DEFAULT {now_default}
         )""")
     db.execute("CREATE INDEX IF NOT EXISTS idx_circuit_history_project ON circuit_history(project_id, id DESC)")
-    db.execute("""CREATE TABLE IF NOT EXISTS firmware_files (
+    db.execute(f"""CREATE TABLE IF NOT EXISTS firmware_files (
             project_id INTEGER NOT NULL, filename TEXT NOT NULL, language TEXT NOT NULL,
-            content TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            content TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT {now_default},
             PRIMARY KEY(project_id, filename)
         )""")
-    db.execute("""CREATE TABLE IF NOT EXISTS visual_workspaces (
+    db.execute(f"""CREATE TABLE IF NOT EXISTS visual_workspaces (
             project_id INTEGER NOT NULL, kind TEXT NOT NULL, workspace_json TEXT NOT NULL,
-            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(project_id, kind)
+            updated_at TEXT NOT NULL DEFAULT {now_default}, PRIMARY KEY(project_id, kind)
         )""")
-    db.execute("""CREATE TABLE IF NOT EXISTS simulation_sessions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER, demo_id TEXT NOT NULL,
-            output_summary TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    db.execute(f"""CREATE TABLE IF NOT EXISTS simulation_sessions (
+            id {pk}, project_id INTEGER, demo_id TEXT NOT NULL,
+            output_summary TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT {now_default}
         )""")
     db.execute("CREATE TABLE IF NOT EXISTS component_categories (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE)")
-    db.execute("""CREATE TABLE IF NOT EXISTS components (
+    db.execute(f"""CREATE TABLE IF NOT EXISTS components (
             id TEXT PRIMARY KEY, name TEXT NOT NULL, category_id TEXT NOT NULL,
-            metadata_json TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            metadata_json TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT {now_default},
             FOREIGN KEY(category_id) REFERENCES component_categories(id)
         )""")
     db.execute("CREATE INDEX IF NOT EXISTS idx_components_category ON components(category_id)")
-    db.execute("""CREATE TABLE IF NOT EXISTS microcontrollers (
+    db.execute(f"""CREATE TABLE IF NOT EXISTS microcontrollers (
             id TEXT PRIMARY KEY, name TEXT NOT NULL, family TEXT NOT NULL,
-            profile_json TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            profile_json TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT {now_default}
         )""")
-    db.execute("""CREATE TABLE IF NOT EXISTS component_pins (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, component_id TEXT NOT NULL,
-            pin_name TEXT NOT NULL, direction TEXT, metadata_json TEXT NOT NULL DEFAULT '{}',
+    db.execute(f"""CREATE TABLE IF NOT EXISTS component_pins (
+            id {pk}, component_id TEXT NOT NULL,
+            pin_name TEXT NOT NULL, direction TEXT, metadata_json TEXT NOT NULL DEFAULT '{{}}',
             FOREIGN KEY(component_id) REFERENCES components(id)
         )""")
-    db.execute("""CREATE TABLE IF NOT EXISTS microcontroller_pins (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, microcontroller_id TEXT NOT NULL,
-            pin_name TEXT NOT NULL, metadata_json TEXT NOT NULL DEFAULT '{}',
+    db.execute(f"""CREATE TABLE IF NOT EXISTS microcontroller_pins (
+            id {pk}, microcontroller_id TEXT NOT NULL,
+            pin_name TEXT NOT NULL, metadata_json TEXT NOT NULL DEFAULT '{{}}',
             FOREIGN KEY(microcontroller_id) REFERENCES microcontrollers(id)
         )""")
-    # AUTOINCREMENT retains this row even when the final project is deleted.
-    if not db.execute("SELECT 1 FROM sqlite_sequence WHERE name='projects'").fetchone():
-        db.executemany(
-            "INSERT INTO projects(title,category,level,summary,board) VALUES(:title,:category,:level,:summary,:board)",
-            PROJECT_SEED,
+    # Retain seed marker in app_meta so deleting all projects never re-seeds on restart.
+    seeded = db.execute("SELECT 1 FROM app_meta WHERE key=?", ("projects_seeded",)).fetchone()
+    if not seeded:
+        existing_count = db.execute("SELECT COUNT(*) FROM projects").fetchone()[0]
+        if existing_count == 0:
+            db.executemany(
+                "INSERT INTO projects(title,category,level,summary,board) VALUES(?,?,?,?,?)",
+                [(p["title"], p["category"], p["level"], p["summary"], p["board"]) for p in PROJECT_SEED],
+            )
+        db.execute(
+            "INSERT INTO app_meta(key,value) VALUES(?,?) ON CONFLICT DO NOTHING",
+            ("projects_seeded", "1"),
         )
     for item in COMPONENTS:
         category_id = item["category"].lower().replace(" ", "-")
-        db.execute("INSERT OR IGNORE INTO component_categories(id,name) VALUES(?,?)", (category_id,item["category"]))
         db.execute(
-            "INSERT OR IGNORE INTO components(id,name,category_id,metadata_json) VALUES(?,?,?,?)",
-            (item["id"],item["name"],category_id,json.dumps(item)),
+            "INSERT INTO component_categories(id,name) VALUES(?,?) ON CONFLICT DO NOTHING",
+            (category_id, item["category"]),
+        )
+        db.execute(
+            "INSERT INTO components(id,name,category_id,metadata_json) VALUES(?,?,?,?) ON CONFLICT DO NOTHING",
+            (item["id"], item["name"], category_id, json.dumps(item)),
         )
     for board in BOARDS:
         db.execute(
-            "INSERT OR IGNORE INTO microcontrollers(id,name,family,profile_json) VALUES(?,?,?,?)",
-            (board["id"],board["name"],board["family"],json.dumps(board)),
+            "INSERT INTO microcontrollers(id,name,family,profile_json) VALUES(?,?,?,?) ON CONFLICT DO NOTHING",
+            (board["id"], board["name"], board["family"], json.dumps(board)),
         )
 
 @contextmanager
 def connect():
-    global _INITIALIZED_DB_PATH
+    global _INITIALIZED_DB_KEY
+    pg_url = get_database_url()
+    if pg_url:
+        import psycopg
+        from psycopg.rows import dict_row
+
+        conn = psycopg.connect(pg_url, row_factory=dict_row)
+        try:
+            with conn:
+                wrapper = _PgConnection(conn)
+                if _INITIALIZED_DB_KEY != pg_url:
+                    _init_db(wrapper, is_postgres=True)
+                    _INITIALIZED_DB_KEY = pg_url
+                yield wrapper
+        finally:
+            conn.close()
+        return
+
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(DB_PATH)
     db.row_factory = sqlite3.Row
+    db_key = f"sqlite:{DB_PATH}"
     try:
         with db:
-            if _INITIALIZED_DB_PATH != DB_PATH:
-                _init_db(db)
-                _INITIALIZED_DB_PATH = DB_PATH
+            if _INITIALIZED_DB_KEY != db_key:
+                _init_db(db, is_postgres=False)
+                _INITIALIZED_DB_KEY = db_key
             yield db
     finally:
         db.close()
 
 def initialize() -> None:
-    global _INITIALIZED_DB_PATH
-    _INITIALIZED_DB_PATH = None
+    global _INITIALIZED_DB_KEY
+    _INITIALIZED_DB_KEY = None
     with connect():
         pass
 
@@ -775,7 +866,8 @@ def project_row(row: sqlite3.Row) -> dict[str, Any]:
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
-    return {"status":"ok", "service":"ECE LAB API", "database":"SQLite local development"}
+    db_label = "PostgreSQL (Neon)" if get_database_url() else "SQLite local development"
+    return {"status": "ok", "service": "ECE LAB API", "database": db_label}
 
 @app.get("/api/dashboard")
 def dashboard() -> dict[str, Any]:
@@ -805,7 +897,7 @@ def list_projects(
     level: str = Query(default="", max_length=40),
     saved: bool | None = None,
 ) -> list[dict[str, Any]]:
-    sql = "SELECT * FROM projects WHERE (title LIKE ? OR summary LIKE ? OR category LIKE ?) AND (?='' OR category=?) AND (?='' OR level=?)"
+    sql = "SELECT * FROM projects WHERE (LOWER(title) LIKE LOWER(?) OR LOWER(summary) LIKE LOWER(?) OR LOWER(category) LIKE LOWER(?)) AND (?='' OR category=?) AND (?='' OR level=?)"
     values: list[Any] = [f"%{q}%", f"%{q}%", f"%{q}%", category, category, level, level]
     if saved is not None:
         sql += " AND saved=?"
@@ -817,16 +909,16 @@ def list_projects(
 @app.post("/api/projects", status_code=201)
 def create_project(payload: ProjectCreate) -> dict[str, Any]:
     with connect() as db:
-        cursor = db.execute(
-                     "INSERT INTO projects(title,category,level,summary,board) VALUES(?,?,?,?,?)",
-                     (payload.title.strip(), payload.category, payload.level, payload.summary.strip(), payload.board),
-                 )
+        new_id = db.execute(
+            "INSERT INTO projects(title,category,level,summary,board) VALUES(?,?,?,?,?) RETURNING id",
+            (payload.title.strip(), payload.category, payload.level, payload.summary.strip(), payload.board),
+        ).fetchone()[0]
         if payload.circuit is not None:
             workspace_json = payload.circuit.model_dump_json()
             db.execute("INSERT INTO circuit_workspaces(project_id,workspace_json) VALUES(?,?)",
-                       (cursor.lastrowid, workspace_json))
-            record_circuit_history(db, cursor.lastrowid, workspace_json)
-        row = db.execute("SELECT * FROM projects WHERE id=?", (cursor.lastrowid,)).fetchone()
+                       (new_id, workspace_json))
+            record_circuit_history(db, new_id, workspace_json)
+        row = db.execute("SELECT * FROM projects WHERE id=?", (new_id,)).fetchone()
     return project_row(row)
 
 @app.get("/api/projects/{project_id}")
@@ -861,11 +953,10 @@ def duplicate_project(project_id: int) -> dict[str, Any]:
         row = db.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="Project not found")
-        cursor = db.execute(
-                     "INSERT INTO projects(title,category,level,summary,board) VALUES(?,?,?,?,?)",
-                     (f"{row['title']} copy", row['category'], row['level'], row['summary'], row['board']),
-                 )
-        new_id = cursor.lastrowid
+        new_id = db.execute(
+            "INSERT INTO projects(title,category,level,summary,board) VALUES(?,?,?,?,?) RETURNING id",
+            (f"{row['title']} copy", row['category'], row['level'], row['summary'], row['board']),
+        ).fetchone()[0]
         db.execute("INSERT INTO guided_plans SELECT ?,plan_json FROM guided_plans WHERE project_id=?", (new_id,project_id))
         for workspace in db.execute("SELECT kind,workspace_json FROM visual_workspaces WHERE project_id=?", (project_id,)).fetchall():
             db.execute(
@@ -916,7 +1007,7 @@ def require_project(project_id: int) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="Project not found")
     return project_row(row)
 
-def record_circuit_history(db: sqlite3.Connection, project_id: int, workspace_json: str) -> None:
+def record_circuit_history(db: Any, project_id: int, workspace_json: str) -> None:
     project = db.execute("SELECT title, board FROM projects WHERE id=?", (project_id,)).fetchone()
     if project is None:
         return
@@ -1189,9 +1280,9 @@ def create_guided_project(payload: planner.Request):
     title = plan["title"] if payload.previous else payload.idea.strip().splitlines()[0][:120]
     with connect() as db:
         project_id = db.execute(
-            "INSERT INTO projects(title,category,level,summary,board,saved) VALUES(?,?,?,?,?,1)",
+            "INSERT INTO projects(title,category,level,summary,board,saved) VALUES(?,?,?,?,?,1) RETURNING id",
             (title, "Guided prototype", "Beginner", plan["goal"], plan["board"]),
-        ).lastrowid
+        ).fetchone()[0]
         db.execute("INSERT INTO guided_plans VALUES(?,?)", (project_id, json.dumps(plan)))
         circuit_json = json.dumps(circuit.model_dump())
         db.execute("INSERT INTO circuit_workspaces(project_id,workspace_json) VALUES(?,?)",
@@ -1288,11 +1379,11 @@ def record_simulation(payload: DemoSessionIn, project_id: int | None = None) -> 
     if project_id is not None:
         require_project(project_id)
     with connect() as db:
-        cursor = db.execute(
-                     "INSERT INTO simulation_sessions(project_id,demo_id,output_summary) VALUES(?,?,?)",
-                     (project_id,payload.demo_id,payload.output_summary.strip()),
-                 )
-        row = db.execute("SELECT * FROM simulation_sessions WHERE id=?", (cursor.lastrowid,)).fetchone()
+        sim_id = db.execute(
+            "INSERT INTO simulation_sessions(project_id,demo_id,output_summary) VALUES(?,?,?) RETURNING id",
+            (project_id, payload.demo_id, payload.output_summary.strip()),
+        ).fetchone()[0]
+        row = db.execute("SELECT * FROM simulation_sessions WHERE id=?", (sim_id,)).fetchone()
     return dict(row)
 
 @app.get("/api/components")
