@@ -1505,8 +1505,16 @@ def docs_content() -> list[dict[str, str]]:
     ]
 
 FRONTEND = next(
-    (p for p in (ROOT / "frontend", Path.cwd() / "frontend", ROOT / "public", Path.cwd() / "public") if p.exists()),
-    ROOT / "frontend",
+    (
+        p
+        for p in (
+            ROOT / "frontend",
+            Path(__file__).resolve().parent / "static",
+            Path.cwd() / "frontend",
+        )
+        if p.exists()
+    ),
+    Path(__file__).resolve().parent / "static",
 )
 if FRONTEND.exists():
     app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="frontend")

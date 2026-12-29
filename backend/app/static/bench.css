@@ -1,0 +1,336 @@
+﻿.labMode,
+.labControls {
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 10px;
+}
+.labMode button,
+.labControls button,
+.labPins button {
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  border: 0;
+  padding: 7px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.labMode button:hover,
+.labControls button:hover,
+.labPins button:hover {
+  background: var(--tint);
+}
+.labMode button[aria-pressed='true'],
+.labPins button[aria-pressed='true'] {
+  background: #245ae7;
+  color: white;
+}
+.labControls button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.in3d .tool-group:has(#circuitZoomIn),
+.show3d :is(.canvas-meta, #circuitViewport, #pcbBoard),
+.lab3d [hidden],
+.labPins:empty,
+.labSignals:empty {
+  display: none !important;
+}
+#pageContent .pcb-stage.show3d {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+#pageContent .show3d #pcbStatus {
+  padding: 10px 16px;
+  background: var(--panel);
+}
+.lab3d {
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  background: var(--panel);
+}
+.labViewport {
+  position: relative;
+  flex: 1;
+  min-height: clamp(370px, 49vh, 660px);
+  overflow: hidden;
+  background:
+    radial-gradient(#d1dceb 1px, transparent 1px) 0 0/21px 21px,
+    linear-gradient(145deg, #f8fbff, #eaf0f8);
+}
+.dark .labViewport {
+  background:
+    radial-gradient(#31445c 1px, transparent 1px) 0 0/21px 21px,
+    linear-gradient(145deg, #18283c, #101e30);
+}
+.labViewport canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  inset: 0;
+}
+.labViewport canvas:active {
+  cursor: grabbing;
+}
+.labControls {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  box-shadow: 0 3px 10px #102e5610;
+}
+.labControls button {
+  min-width: 28px;
+  padding: 6px 8px;
+}
+.labOverlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.labTag,
+.labHint,
+.labEmpty {
+  position: absolute;
+  pointer-events: none;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--hint);
+  border-radius: 6px;
+  background: var(--panel);
+  padding: 4px 8px;
+}
+.labTag {
+  transform: translateX(-50%);
+  border: 1px solid var(--line);
+  font-weight: 650;
+  max-width: 155px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  box-shadow: 0 3px 6px #152f5512;
+}
+.labTag.active {
+  color: white;
+  background: #245ae7;
+}
+.labHint {
+  bottom: 9px;
+  left: 10px;
+  max-width: calc(100% - 20px);
+}
+.labEmpty {
+  top: 50%;
+  left: 50%;
+  width: max-content;
+  max-width: 92%;
+  transform: translate(-50%, -50%);
+  font-size: 13px;
+  box-shadow: 0 4px 20px #102e5622;
+  padding: 10px 14px;
+}
+.labPins,
+.labSignals {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--hint);
+  overflow-wrap: anywhere;
+}
+.labPins button {
+  border: 1px solid var(--line);
+  padding: 4px 7px;
+}
+.labSignals label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.labSignals input {
+  width: 96px;
+  accent-color: #245ae7;
+}
+.labSignals output {
+  flex: 1;
+  min-width: 85px;
+  font-weight: 650;
+  color: var(--text);
+}
+.pcb-layout .parts-list {
+  max-height: 490px;
+  overflow: auto;
+}
+@media (max-width: 760px) {
+  .pcb-layout .parts-list {
+    max-height: 145px;
+  }
+  .labControls {
+    top: 8px;
+    right: 8px;
+  }
+  .labHint {
+    font-size: 10px;
+  }
+  .labTag {
+    font-size: 10px;
+    max-width: 95px;
+  }
+}
+
+@media (min-width: 761px) {
+  #pageContent .circuit-layout .tool-rail {
+    max-height: 640px;
+  }
+  #pageContent .circuit-layout .property-panel {
+    max-height: 640px;
+    overflow: auto;
+  }
+  #pageContent .circuit-layout #partsList {
+    max-height: 520px;
+    overflow: auto;
+  }
+}
+#pageContent .labViewport {
+  height: clamp(385px, 51vh, 600px);
+  flex: 1 0 auto;
+}
+#pageContent .labTag {
+  padding: 3px 6px;
+  line-height: 1.25;
+}
+.labSignals .button-primary {
+  min-width: 92px;
+}
+.labSignals output {
+  line-height: 1.5;
+}
+.labSignals .labKey {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+.labKey i {
+  width: 12px;
+  height: 3px;
+  border-radius: 3px;
+}
+.labPins select {
+  max-width: 100%;
+  padding: 5px 9px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+#pageContent .labMode button:disabled {
+  opacity: 0.5;
+}
+#pageContent .labMode {
+  flex-shrink: 0;
+}
+
+.labEmpty button {
+  pointer-events: auto;
+  display: block;
+  margin: 10px auto 0;
+}
+.labEmpty {
+  text-align: center;
+}
+.simConnections {
+  border-top: 1px solid var(--line);
+  padding: 0 14px 10px;
+  color: var(--text);
+  font-size: 13px;
+}
+.simConnections summary {
+  cursor: pointer;
+  padding: 12px 0 5px;
+  font-weight: 700;
+}
+.simConnections summary span {
+  float: right;
+  font-weight: 500;
+  color: var(--hint);
+  font-size: 12px;
+}
+.simTabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin: 6px 0 9px;
+}
+.simConnections button {
+  cursor: pointer;
+  background: var(--panel);
+  color: var(--text);
+  font: 600 12px var(--ui);
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.simConnections button:hover,
+.simConnections button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+  border-color: var(--accent);
+}
+.simConnections small {
+  color: var(--hint);
+  font-size: 11px;
+  font-weight: 500;
+  margin-left: auto;
+}
+.simList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
+  gap: 6px;
+  max-height: 225px;
+  overflow: auto;
+  padding: 2px;
+}
+.simList strong {
+  grid-column: 1/-1;
+  padding-top: 5px;
+  overflow-wrap: anywhere;
+}
+.simList button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.simList button[style]::before {
+  content: '';
+  flex: 0 0 16px;
+  height: 4px;
+  background: var(--wire);
+  border-radius: 4px;
+}

@@ -2,10 +2,10 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
     "api/index.py": {
-      "includeFiles": "frontend/**"
+      "includeFiles": "{frontend/**,backend/app/static/**}"
     },
     "backend/app/main.py": {
-      "includeFiles": "frontend/**"
+      "includeFiles": "{frontend/**,backend/app/static/**}"
     }
   }
 }
