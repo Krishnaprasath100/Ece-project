@@ -102,7 +102,7 @@ class ChatTests(unittest.TestCase):
     @patch.dict(os.environ, {"ECE_CHAT_URL": "", "ECE_CHAT_MODEL": "", "ECE_GEMINI_KEY": ""})
     def test_backend_encrypted_api_key_vault_and_isolation(self):
         from httpx import Request, Response
-        secret_key = "AIzaSySecretBackendOnlyKey9876"
+        secret_key = "test-vault-secret-9876"
         saved = self.client.put("/api/chat/key", json={
             "provider": "gemini",
             "model": "gemini-3.5-flash-lite",
