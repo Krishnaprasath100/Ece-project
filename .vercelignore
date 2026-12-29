@@ -1,0 +1,8 @@
+.venv
+__pycache__
+*.pyc
+database
+output
+scripts/lab-parts.blend
+debug.log
+.env

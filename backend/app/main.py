@@ -15,8 +15,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).resolve().parents[2]
-DATABASE_SETTING = Path(os.environ.get("ECE_LAB_DB_PATH", "database/ece_lab.sqlite3"))
+_DEFAULT_DB = "/tmp/ece_lab.sqlite3" if os.environ.get("VERCEL") else "database/ece_lab.sqlite3"
+DATABASE_SETTING = Path(os.environ.get("ECE_LAB_DB_PATH", _DEFAULT_DB))
 DB_PATH = DATABASE_SETTING if DATABASE_SETTING.is_absolute() else ROOT / DATABASE_SETTING
+_INITIALIZED_DB_PATH: Path | None = None
 
 PROJECT_SEED = [{'title': 'IoT air quality monitor',
                      'category': 'Internet of Things',
@@ -650,32 +652,20 @@ class DemoSessionIn(BaseModel):
     demo_id: Literal["rc-car", "water-level", "fire-alarm"]
     output_summary: str = Field(default="", max_length=500)
 
-@contextmanager
-def connect():
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(DB_PATH)
-    db.row_factory = sqlite3.Row
-    try:
-        with db:
-            yield db
-    finally:
-        db.close()
-
-def initialize() -> None:
-    with connect() as db:
-        db.execute("""CREATE TABLE IF NOT EXISTS projects (
+def _init_db(db: sqlite3.Connection) -> None:
+    db.execute("""CREATE TABLE IF NOT EXISTS projects (
             id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, category TEXT NOT NULL,
             level TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', board TEXT NOT NULL DEFAULT 'Unselected',
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, saved INTEGER NOT NULL DEFAULT 0 CHECK(saved IN (0,1))
         )""")
-        db.execute("""CREATE TABLE IF NOT EXISTS guided_plans (
+    db.execute("""CREATE TABLE IF NOT EXISTS guided_plans (
             project_id INTEGER PRIMARY KEY, plan_json TEXT NOT NULL
         )""")
-        db.execute("""CREATE TABLE IF NOT EXISTS circuit_workspaces (
+    db.execute("""CREATE TABLE IF NOT EXISTS circuit_workspaces (
             project_id INTEGER PRIMARY KEY, workspace_json TEXT NOT NULL,
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )""")
-        db.execute("""CREATE TABLE IF NOT EXISTS circuit_history (
+    db.execute("""CREATE TABLE IF NOT EXISTS circuit_history (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             project_id INTEGER NOT NULL,
             project_title TEXT NOT NULL,
@@ -684,59 +674,80 @@ def initialize() -> None:
             firmware_json TEXT NOT NULL DEFAULT '[]',
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )""")
-        db.execute("CREATE INDEX IF NOT EXISTS idx_circuit_history_project ON circuit_history(project_id, id DESC)")
-        db.execute("""CREATE TABLE IF NOT EXISTS firmware_files (
+    db.execute("CREATE INDEX IF NOT EXISTS idx_circuit_history_project ON circuit_history(project_id, id DESC)")
+    db.execute("""CREATE TABLE IF NOT EXISTS firmware_files (
             project_id INTEGER NOT NULL, filename TEXT NOT NULL, language TEXT NOT NULL,
             content TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY(project_id, filename)
         )""")
-        db.execute("""CREATE TABLE IF NOT EXISTS visual_workspaces (
+    db.execute("""CREATE TABLE IF NOT EXISTS visual_workspaces (
             project_id INTEGER NOT NULL, kind TEXT NOT NULL, workspace_json TEXT NOT NULL,
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(project_id, kind)
         )""")
-        db.execute("""CREATE TABLE IF NOT EXISTS simulation_sessions (
+    db.execute("""CREATE TABLE IF NOT EXISTS simulation_sessions (
             id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER, demo_id TEXT NOT NULL,
             output_summary TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )""")
-        db.execute("CREATE TABLE IF NOT EXISTS component_categories (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE)")
-        db.execute("""CREATE TABLE IF NOT EXISTS components (
+    db.execute("CREATE TABLE IF NOT EXISTS component_categories (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE)")
+    db.execute("""CREATE TABLE IF NOT EXISTS components (
             id TEXT PRIMARY KEY, name TEXT NOT NULL, category_id TEXT NOT NULL,
             metadata_json TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY(category_id) REFERENCES component_categories(id)
         )""")
-        db.execute("CREATE INDEX IF NOT EXISTS idx_components_category ON components(category_id)")
-        db.execute("""CREATE TABLE IF NOT EXISTS microcontrollers (
+    db.execute("CREATE INDEX IF NOT EXISTS idx_components_category ON components(category_id)")
+    db.execute("""CREATE TABLE IF NOT EXISTS microcontrollers (
             id TEXT PRIMARY KEY, name TEXT NOT NULL, family TEXT NOT NULL,
             profile_json TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )""")
-        db.execute("""CREATE TABLE IF NOT EXISTS component_pins (
+    db.execute("""CREATE TABLE IF NOT EXISTS component_pins (
             id INTEGER PRIMARY KEY AUTOINCREMENT, component_id TEXT NOT NULL,
             pin_name TEXT NOT NULL, direction TEXT, metadata_json TEXT NOT NULL DEFAULT '{}',
             FOREIGN KEY(component_id) REFERENCES components(id)
         )""")
-        db.execute("""CREATE TABLE IF NOT EXISTS microcontroller_pins (
+    db.execute("""CREATE TABLE IF NOT EXISTS microcontroller_pins (
             id INTEGER PRIMARY KEY AUTOINCREMENT, microcontroller_id TEXT NOT NULL,
             pin_name TEXT NOT NULL, metadata_json TEXT NOT NULL DEFAULT '{}',
             FOREIGN KEY(microcontroller_id) REFERENCES microcontrollers(id)
         )""")
-        # AUTOINCREMENT retains this row even when the final project is deleted.
-        if not db.execute("SELECT 1 FROM sqlite_sequence WHERE name='projects'").fetchone():
-            db.executemany(
-                "INSERT INTO projects(title,category,level,summary,board) VALUES(:title,:category,:level,:summary,:board)",
-                PROJECT_SEED,
-            )
-        for item in COMPONENTS:
-            category_id = item["category"].lower().replace(" ", "-")
-            db.execute("INSERT OR IGNORE INTO component_categories(id,name) VALUES(?,?)", (category_id,item["category"]))
-            db.execute(
-                "INSERT OR IGNORE INTO components(id,name,category_id,metadata_json) VALUES(?,?,?,?)",
-                (item["id"],item["name"],category_id,json.dumps(item)),
-            )
-        for board in BOARDS:
-            db.execute(
-                "INSERT OR IGNORE INTO microcontrollers(id,name,family,profile_json) VALUES(?,?,?,?)",
-                (board["id"],board["name"],board["family"],json.dumps(board)),
-            )
+    # AUTOINCREMENT retains this row even when the final project is deleted.
+    if not db.execute("SELECT 1 FROM sqlite_sequence WHERE name='projects'").fetchone():
+        db.executemany(
+            "INSERT INTO projects(title,category,level,summary,board) VALUES(:title,:category,:level,:summary,:board)",
+            PROJECT_SEED,
+        )
+    for item in COMPONENTS:
+        category_id = item["category"].lower().replace(" ", "-")
+        db.execute("INSERT OR IGNORE INTO component_categories(id,name) VALUES(?,?)", (category_id,item["category"]))
+        db.execute(
+            "INSERT OR IGNORE INTO components(id,name,category_id,metadata_json) VALUES(?,?,?,?)",
+            (item["id"],item["name"],category_id,json.dumps(item)),
+        )
+    for board in BOARDS:
+        db.execute(
+            "INSERT OR IGNORE INTO microcontrollers(id,name,family,profile_json) VALUES(?,?,?,?)",
+            (board["id"],board["name"],board["family"],json.dumps(board)),
+        )
+
+@contextmanager
+def connect():
+    global _INITIALIZED_DB_PATH
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(DB_PATH)
+    db.row_factory = sqlite3.Row
+    try:
+        with db:
+            if _INITIALIZED_DB_PATH != DB_PATH:
+                _init_db(db)
+                _INITIALIZED_DB_PATH = DB_PATH
+            yield db
+    finally:
+        db.close()
+
+def initialize() -> None:
+    global _INITIALIZED_DB_PATH
+    _INITIALIZED_DB_PATH = None
+    with connect():
+        pass
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):

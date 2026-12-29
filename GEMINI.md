@@ -96,5 +96,8 @@ This file records the project architecture, persistence conventions, and history
    - Created this project memory and change history file at `e:\ECE\GEMINI.md`.
 7. **Preserved current page & workspace state across browser refreshes**
    - Added `persistNavState()` and `restoreNavState()` in `frontend/app.js` using `sessionStorage`/`localStorage` (`ece.nav.state.v1`) and URL hash sync (`history.replaceState`) so refreshing stays on the active page (all pages, including active project, project details, active lesson, and simulation demo) instead of resetting to Project Assistant.
+8. **Fixed Vercel deployment (`500 FUNCTION_INVOCATION_FAILED`)**
+   - Updated `backend/app/main.py` to automatically store SQLite at `/tmp/ece_lab.sqlite3` when `VERCEL` is set (since `/var/task` is read-only) and lazily initialize the database schema on cold starts.
+   - Added `api/index.py` (Vercel Python ASGI entrypoint), root `requirements.txt`, `vercel.json` (bundling `frontend/**` and rewriting `/(.*)` to `/api/index`), and `.vercelignore`.
 
 > **Note for future updates:** Append a new dated entry under **Change History Log** whenever features, UI flows, or APIs are added or modified.
