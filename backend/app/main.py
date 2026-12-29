@@ -1499,6 +1499,9 @@ def docs_content() -> list[dict[str, str]]:
                             'local server is running.'},
     ]
 
-FRONTEND = ROOT / "frontend"
-if not os.environ.get("VERCEL") and FRONTEND.exists():
+FRONTEND = next(
+    (p for p in (ROOT / "frontend", Path.cwd() / "frontend", ROOT / "public", Path.cwd() / "public") if p.exists()),
+    ROOT / "frontend",
+)
+if FRONTEND.exists():
     app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="frontend")
