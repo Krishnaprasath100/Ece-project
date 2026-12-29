@@ -752,14 +752,6 @@ def _init_db(db: Any, is_postgres: bool = False) -> None:
             id {pk}, project_id INTEGER, demo_id TEXT NOT NULL,
             output_summary TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT {now_default}
         )""")
-    db.execute(f"""CREATE TABLE IF NOT EXISTS member_api_keys (
-            member_id INTEGER PRIMARY KEY,
-            provider TEXT NOT NULL,
-            model TEXT NOT NULL,
-            encrypted_key TEXT NOT NULL,
-            key_hint TEXT NOT NULL DEFAULT '',
-            updated_at TEXT NOT NULL DEFAULT {now_default}
-        )""")
     db.execute("CREATE TABLE IF NOT EXISTS component_categories (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE)")
     db.execute(f"""CREATE TABLE IF NOT EXISTS components (
             id TEXT PRIMARY KEY, name TEXT NOT NULL, category_id TEXT NOT NULL,
@@ -896,7 +888,6 @@ app = FastAPI(
           lifespan=lifespan,
       )
 app.include_router(chat.router)
-chat.configure(connect)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://127.0.0.1:8000", "http://localhost:8000"],

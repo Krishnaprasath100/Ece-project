@@ -1,108 +1,17 @@
-"""Conversational guidance. Only validated recipes can open a build preview."""
+﻿"""Conversational guidance. Only validated recipes can open a build preview."""
 from asyncio import sleep
-import base64
-import hashlib
-import hmac
 import os
 import re
-import secrets
 from typing import Literal
 from urllib.parse import urlsplit
 
 import httpx
-from fastapi import APIRouter, Header, HTTPException, Request as HttpRequest, Response
+from fastapi import APIRouter, Header, HTTPException, Request as HttpRequest
 from pydantic import BaseModel, Field
 
 from .planner import RECIPES, Request, plan, combined_request
 
 router = APIRouter(prefix="/api/chat")
-_connect = None
-
-
-def configure(connect_fn) -> None:
-    global _connect
-    _connect = connect_fn
-
-
-def _vault_secret(db) -> bytes:
-    env_secret = os.getenv("ECE_SECRET_KEY", "").strip()
-    if env_secret:
-        return hashlib.sha256(env_secret.encode("utf-8")).digest()
-    row = db.execute("SELECT value FROM app_meta WHERE key=?", ("vault_secret",)).fetchone()
-    if row:
-        return bytes.fromhex(row["value"])
-    raw = secrets.token_hex(32)
-    db.execute(
-        "INSERT INTO app_meta(key,value) VALUES(?,?) ON CONFLICT DO NOTHING",
-        ("vault_secret", raw),
-    )
-    row = db.execute("SELECT value FROM app_meta WHERE key=?", ("vault_secret",)).fetchone()
-    return bytes.fromhex(row["value"])
-
-
-def _keystream(master: bytes, nonce: bytes, length: int) -> bytes:
-    out = bytearray()
-    counter = 0
-    while len(out) < length:
-        block = hashlib.sha256(master + nonce + counter.to_bytes(4, "big")).digest()
-        out.extend(block)
-        counter += 1
-    return bytes(out[:length])
-
-
-def _encrypt_secret(db, plaintext: str) -> str:
-    master = _vault_secret(db)
-    enc_key = hmac.new(master, b"enc", hashlib.sha256).digest()
-    mac_key = hmac.new(master, b"mac", hashlib.sha256).digest()
-    nonce = secrets.token_bytes(16)
-    data = plaintext.encode("utf-8")
-    stream = _keystream(enc_key, nonce, len(data))
-    ciphertext = bytes(a ^ b for a, b in zip(data, stream))
-    tag = hmac.new(mac_key, nonce + ciphertext, hashlib.sha256).digest()
-    return base64.urlsafe_b64encode(nonce + tag + ciphertext).decode("ascii")
-
-
-def _decrypt_secret(db, token: str) -> str | None:
-    try:
-        raw = base64.urlsafe_b64decode(token.encode("ascii"))
-        if len(raw) < 49:
-            return None
-        nonce, tag, ciphertext = raw[:16], raw[16:48], raw[48:]
-        master = _vault_secret(db)
-        enc_key = hmac.new(master, b"enc", hashlib.sha256).digest()
-        mac_key = hmac.new(master, b"mac", hashlib.sha256).digest()
-        expected = hmac.new(mac_key, nonce + ciphertext, hashlib.sha256).digest()
-        if not hmac.compare_digest(tag, expected):
-            return None
-        stream = _keystream(enc_key, nonce, len(ciphertext))
-        return bytes(a ^ b for a, b in zip(ciphertext, stream)).decode("utf-8")
-    except Exception:
-        return None
-
-
-def _mask_key(key: str) -> str:
-    return ("••••" + key[-4:]) if len(key) >= 4 else "••••"
-
-
-def _load_member_key(uid: int | None):
-    if not uid or _connect is None:
-        return None
-    with _connect() as db:
-        row = db.execute(
-            "SELECT provider, model, encrypted_key, key_hint FROM member_api_keys WHERE member_id=?",
-            (uid,),
-        ).fetchone()
-        if not row:
-            return None
-        secret = _decrypt_secret(db, row["encrypted_key"])
-        if not secret:
-            return None
-        return {
-            "provider": row["provider"],
-            "model": row["model"],
-            "key": secret,
-            "key_hint": row["key_hint"],
-        }
 
 # Browser-supplied credentials may only go to these fixed endpoints.
 PROVIDERS = {
@@ -168,12 +77,6 @@ class Conversation(BaseModel):
     model: str = Field(default="", max_length=100)
 
 
-class ApiKeyIn(BaseModel):
-    provider: Literal["openai", "gemini"]
-    model: str = Field(min_length=1, max_length=100)
-    api_key: str = Field(default="", max_length=512)
-
-
 def settings():
     gemini_key = os.getenv("ECE_GEMINI_KEY", "").strip()
     if gemini_key:
@@ -193,80 +96,13 @@ def settings():
 
 
 @router.get("/status")
-def status(request: HttpRequest, response: Response):
-    response.headers["Cache-Control"] = "no-store"
-    uid = getattr(request.state, "uid", None)
-    saved = _load_member_key(uid)
-    if saved:
-        return {
-            "configured": True,
-            "provider": saved["provider"],
-            "model": saved["model"],
-            "host": urlsplit(PROVIDERS[saved["provider"]]).hostname,
-            "key_hint": saved["key_hint"],
-            "source": "account",
-        }
+def status():
     config = settings()
     if not config:
         return {"configured": False}
     url, model, _, google = config
     return {"configured": True, "model": model, "host": urlsplit(url).hostname,
-            "provider": "gemini" if google else "custom", "source": "server"}
-
-
-@router.put("/key")
-def save_key(payload: ApiKeyIn, request: HttpRequest, response: Response):
-    response.headers["Cache-Control"] = "no-store"
-    uid = getattr(request.state, "uid", None)
-    if not uid or _connect is None:
-        raise HTTPException(401, "Log in to store an API key.")
-    model = payload.model.strip()
-    if not re.fullmatch(r"[A-Za-z0-9._:-]+", model):
-        raise HTTPException(422, "Check the model ID.")
-    raw_key = payload.api_key.strip()
-    with _connect() as db:
-        existing = db.execute(
-            "SELECT provider, encrypted_key, key_hint FROM member_api_keys WHERE member_id=?",
-            (uid,),
-        ).fetchone()
-        if raw_key:
-            if not re.fullmatch(r"[!-~]{8,512}", raw_key):
-                raise HTTPException(422, "Enter a valid API key.")
-            encrypted = _encrypt_secret(db, raw_key)
-            hint = _mask_key(raw_key)
-        elif existing and existing["provider"] == payload.provider:
-            encrypted = existing["encrypted_key"]
-            hint = existing["key_hint"]
-        else:
-            raise HTTPException(422, "Enter your provider API key.")
-        db.execute(
-            """INSERT INTO member_api_keys(member_id, provider, model, encrypted_key, key_hint, updated_at)
-               VALUES(?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-               ON CONFLICT(member_id) DO UPDATE SET
-               provider=excluded.provider, model=excluded.model,
-               encrypted_key=excluded.encrypted_key, key_hint=excluded.key_hint,
-               updated_at=CURRENT_TIMESTAMP""",
-            (uid, payload.provider, model, encrypted, hint),
-        )
-    return {
-        "configured": True,
-        "provider": payload.provider,
-        "model": model,
-        "host": urlsplit(PROVIDERS[payload.provider]).hostname,
-        "key_hint": hint,
-        "source": "account",
-    }
-
-
-@router.delete("/key")
-def delete_key(request: HttpRequest, response: Response):
-    response.headers["Cache-Control"] = "no-store"
-    uid = getattr(request.state, "uid", None)
-    if not uid or _connect is None:
-        raise HTTPException(401, "Log in first.")
-    with _connect() as db:
-        db.execute("DELETE FROM member_api_keys WHERE member_id=?", (uid,))
-    return {"configured": False}
+            "provider": "gemini" if google else "custom"}
 
 
 def chat_candidate(model: str, provider: str) -> bool:
@@ -283,21 +119,12 @@ def chat_candidate(model: str, provider: str) -> bool:
 
 
 @router.get("/models/{provider}")
-async def list_chat_models(provider: Literal["openai", "gemini"], request: HttpRequest, authorization: str | None = Header(default=None)):
-    raw_key = None
-    if authorization:
-        if not re.fullmatch(r"Bearer [!-~]{8,512}", authorization):
-            raise HTTPException(401, "Enter your provider key first.")
-        raw_key = authorization[7:]
-    else:
-        saved = _load_member_key(getattr(request.state, "uid", None))
-        if saved and saved["provider"] == provider:
-            raw_key = saved["key"]
-    if not raw_key:
+async def list_chat_models(provider: Literal["openai", "gemini"], authorization: str | None = Header(default=None)):
+    if not authorization or not re.fullmatch(r"Bearer [!-~]{8,512}", authorization):
         raise HTTPException(401, "Enter your provider key first.")
     google = provider == "gemini"
     url = PROVIDERS["gemini"] if google else "https://api.openai.com/v1/models"
-    headers = {"x-goog-api-key": raw_key} if google else {"Authorization": "Bearer " + raw_key}
+    headers = {"x-goog-api-key": authorization[7:]} if google else {"Authorization": authorization}
     params = {"pageSize": 1000} if google else {}
     found = set()
     tokens = set()
@@ -348,32 +175,18 @@ def chat_result(text):
 
 @router.post("", responses={503: {"description": "Chat unavailable or provider retries exhausted"}})
 async def respond(body: Conversation, request: HttpRequest, authorization: str | None = Header(default=None)):
-    if body.provider and authorization:
-        if not re.fullmatch(r"Bearer [!-~]{8,512}", authorization):
+    if body.provider:
+        if not authorization or not re.fullmatch(r"Bearer [!-~]{8,512}", authorization):
             raise HTTPException(401, "Enter a valid provider key in Connect AI.")
         if not re.fullmatch(r"[A-Za-z0-9._:-]+", body.model):
             raise HTTPException(422, "Check the model ID.")
         url, model, key = PROVIDERS[body.provider], body.model, authorization[7:]
         google = body.provider == "gemini"
-    elif body.provider:
-        saved = _load_member_key(getattr(request.state, "uid", None))
-        if not saved or saved["provider"] != body.provider:
-            raise HTTPException(401, "Enter a valid provider key in Connect AI.")
-        model = body.model or saved["model"]
-        if not re.fullmatch(r"[A-Za-z0-9._:-]+", model):
-            raise HTTPException(422, "Check the model ID.")
-        url, key = PROVIDERS[body.provider], saved["key"]
-        google = body.provider == "gemini"
     else:
-        saved = _load_member_key(getattr(request.state, "uid", None))
-        if saved:
-            url, model, key = PROVIDERS[saved["provider"]], saved["model"], saved["key"]
-            google = saved["provider"] == "gemini"
-        else:
-            config = settings()
-            if not config:
-                raise HTTPException(503, "No model configured. Choose Connect AI or use the local planner.")
-            url, model, key, google = config
+        config = settings()
+        if not config:
+            raise HTTPException(503, "No model configured. Choose Connect AI or use the local planner.")
+        url, model, key, google = config
     messages = [{"role": "system", "content": SYSTEM + "\n" + LANGUAGES[body.language]}]
     messages.extend(item.model_dump() for item in body.messages)
     if google:
