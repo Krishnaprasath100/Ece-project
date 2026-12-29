@@ -865,9 +865,14 @@ def project_row(row: sqlite3.Row) -> dict[str, Any]:
     return result
 
 @app.get("/api/health")
-def health() -> dict[str, str]:
+def health() -> dict[str, Any]:
     db_label = "PostgreSQL (Neon)" if get_database_url() else "SQLite local development"
-    return {"status": "ok", "service": "ECE LAB API", "database": db_label}
+    return {
+        "status": "ok",
+        "service": "ECE LAB API",
+        "database": db_label,
+        "frontend_exists": FRONTEND.exists(),
+    }
 
 @app.get("/api/dashboard")
 def dashboard() -> dict[str, Any]:
