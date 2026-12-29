@@ -1,0 +1,8 @@
+services:
+  ece-lab:
+    build: .
+    ports:
+      - "8765:8000"
+    volumes:
+      - ./database:/app/database
+    restart: unless-stopped

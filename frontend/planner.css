@@ -1,0 +1,266 @@
+﻿.plan-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  gap: 18px;
+  align-items: start;
+}
+.plan-grid .panel,
+.lab-run {
+  min-width: 0;
+  padding: 22px;
+  font:
+    14px/1.55 'Segoe UI',
+    sans-serif;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.plan-grid h2,
+.lab-run h2 {
+  margin: 4px 0 10px;
+  font-size: 20px;
+  letter-spacing: -0.45px;
+  color: inherit;
+}
+.plan-grid h3,
+.lab-run h3 {
+  margin: 18px 0 8px;
+  font-size: 14px;
+  color: inherit;
+}
+.plan-kicker {
+  color: #3875dc;
+  font:
+    bold 11px/1.6 Consolas,
+    monospace;
+  letter-spacing: 1px;
+}
+.plan-chat {
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 82px;
+}
+#conversation {
+  max-height: 46vh;
+  min-height: 215px;
+  overflow: auto;
+  padding-right: 4px;
+}
+.plan-user,
+.plan-reply {
+  white-space: pre-wrap;
+  border-radius: 14px;
+  padding: 13px 16px;
+  width: fit-content;
+  margin: 15px 0;
+}
+.plan-user {
+  background: #245bd0;
+  color: white;
+  margin-left: auto;
+  border-bottom-right-radius: 3px;
+}
+.plan-reply {
+  background: #4684df14;
+  border-bottom-left-radius: 3px;
+}
+#planForm {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+#planForm:focus-within {
+  border-color: #467adb;
+}
+#ideaInput {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  resize: vertical;
+  font: inherit;
+  color: inherit;
+  outline: none;
+}
+.plan-actions,
+.plan-options,
+.test-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.plan-actions {
+  justify-content: space-between;
+}
+.plan-options,
+.test-row {
+  margin: 14px 0;
+}
+.plan-grid .suggestion {
+  font-size: 13px;
+  padding: 8px 12px;
+}
+.plan-parts button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  color: inherit;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  padding: 6px 0;
+  cursor: pointer;
+  font: inherit;
+}
+.plan-parts button:hover {
+  background: #4184de12;
+}
+.plan-parts span {
+  width: 52px;
+  height: 39px;
+}
+.plan-parts small {
+  margin-left: auto;
+  color: #4079cc;
+}
+:is(.plan-grid, .lab-run) details {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+:is(.plan-grid, .lab-run) summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+:is(.plan-grid, .lab-run) pre {
+  background: #17243b;
+  color: #e2eefe;
+  padding: 12px;
+  overflow: auto;
+  font-size: 12px;
+  border-radius: 8px;
+}
+#planPreview .plan-actions {
+  margin-top: 18px;
+}
+.lab-run {
+  margin: 12px 0;
+}
+.test-row {
+  padding: 15px;
+  background: #447ec30c;
+  border-radius: 10px;
+  gap: 24px;
+}
+.test-row label {
+  flex: 1 1 145px;
+  max-width: 340px;
+}
+#sample {
+  display: block;
+  width: 100%;
+  accent-color: #255cdb;
+}
+#reading {
+  float: right;
+  font-weight: bold;
+}
+#trace {
+  font:
+    13px Consolas,
+    monospace;
+  flex: 1 1 180px;
+}
+.test-led {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-weight: bold;
+}
+.test-led:before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #8795a9;
+}
+.test-led.on:before {
+  background: #ff3038;
+  box-shadow: 0 0 15px #ff4349a8;
+}
+@media (max-width: 1040px) {
+  .plan-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plan-chat {
+    position: static;
+  }
+  #conversation {
+    min-height: 0;
+  }
+  .plan-grid .panel,
+  .lab-run {
+    padding: 15px;
+  }
+}
+
+.signal-path {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 8px;
+  margin: 12px 0;
+}
+.signal-path button {
+  display: grid;
+  justify-items: center;
+  flex: 1;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px;
+  cursor: pointer;
+}
+.signal-path span {
+  width: 72px;
+  height: 48px;
+}
+.signal-path i {
+  color: #6485b7;
+  font-size: 18px;
+}
+.signal-path:not(.active) [data-stage='led'] img {
+  filter: grayscale(0.85) brightness(0.75);
+}
+.signal-path.active [data-stage='led'] {
+  background: #ff524812;
+  border-color: #ec7168;
+}
+.signal-path.active [data-stage='led'] img {
+  filter: drop-shadow(0 0 7px #ff433d99);
+}
+.signal-path button:hover {
+  border-color: #417adc;
+}
+@media (max-width: 680px) {
+  .signal-path {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .signal-path i {
+    display: none;
+  }
+}
+.resource-links {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.resource-links .text-link { font-size: 12px; }
+@media (max-width: 760px) {
+  .app-footer { display:flex; flex-wrap:wrap; gap:12px; }
+}
