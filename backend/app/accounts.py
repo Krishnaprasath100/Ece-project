@@ -19,7 +19,14 @@ def schema(db, pk, postgres):
         id {pk}, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
         password_hash TEXT NOT NULL, recovery_hash TEXT NOT NULL,
         admin INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
-        joined BIGINT NOT NULL)""")
+        joined BIGINT NOT NULL,
+        focus TEXT NOT NULL DEFAULT 'Embedded systems',
+        bio TEXT NOT NULL DEFAULT '')""")
+    for col, default in (("focus", "'Embedded systems'"), ("bio", "''")):
+        if postgres:
+            db.execute(f"ALTER TABLE members ADD COLUMN IF NOT EXISTS {col} TEXT NOT NULL DEFAULT {default}")
+        elif not any(r["name"] == col for r in db.execute("PRAGMA table_info(members)")):
+            db.execute(f"ALTER TABLE members ADD COLUMN {col} TEXT NOT NULL DEFAULT {default}")
     db.execute("""CREATE TABLE IF NOT EXISTS sessions (
         token TEXT PRIMARY KEY, member_id INTEGER NOT NULL, expires BIGINT NOT NULL)""")
     for table in ("projects", "simulation_sessions"):
@@ -62,12 +69,24 @@ class Status(BaseModel):
     active: bool
 
 
+class ProfileUpdate(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    email: str = Field(min_length=3, max_length=254)
+    focus: str = Field(default="Embedded systems", max_length=80)
+    bio: str = Field(default="", max_length=300)
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=6, max_length=256)
+
+
 def install(app, connect, frontend, setup_key):
     def current(request):
         token = request.cookies.get(COOKIE)
         if token:
             with connect() as db:
-                row = db.execute("""SELECT m.id,name,email,admin FROM members m
+                row = db.execute("""SELECT m.id,name,email,admin,joined,focus,bio FROM members m
                     JOIN sessions s ON s.member_id=m.id
                     WHERE token=? AND expires>? AND active=1""",
                     (digest(token), int(time.time()))).fetchone()
@@ -102,6 +121,62 @@ def install(app, connect, frontend, setup_key):
     def me(request: Request, response: Response):
         response.headers["Cache-Control"] = "no-store"
         return current(request)
+
+    @app.patch("/account/profile")
+    def update_profile(data: ProfileUpdate, request: Request, response: Response):
+        member = current(request)
+        if not member:
+            raise HTTPException(401, "Log in to update your profile.")
+        name = data.name.strip()
+        email = data.email.strip().lower()
+        focus = data.focus.strip() or "Embedded systems"
+        bio = data.bio.strip()
+        if not name:
+            raise HTTPException(400, "Enter your name.")
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+            raise HTTPException(400, "Enter a valid email address.")
+        with connect() as db:
+            conflict = db.execute(
+                "SELECT id FROM members WHERE email=? AND id<>?",
+                (email, member["id"]),
+            ).fetchone()
+            if conflict:
+                raise HTTPException(409, "That email address is already in use.")
+            db.execute(
+                "UPDATE members SET name=?, email=?, focus=?, bio=? WHERE id=?",
+                (name, email, focus, bio, member["id"]),
+            )
+            row = db.execute(
+                "SELECT id,name,email,admin,joined,focus,bio FROM members WHERE id=?",
+                (member["id"],),
+            ).fetchone()
+        response.headers["Cache-Control"] = "no-store"
+        return dict(row)
+
+    @app.post("/account/password")
+    def change_password(data: PasswordChange, request: Request, response: Response):
+        member = current(request)
+        if not member:
+            raise HTTPException(401, "Log in to change your password.")
+        token_hash = digest(request.cookies.get(COOKIE, ""))
+        with connect() as db:
+            row = db.execute(
+                "SELECT password_hash FROM members WHERE id=? AND active=1",
+                (member["id"],),
+            ).fetchone()
+            if not row:
+                raise HTTPException(401, "Account not found.")
+            stored = row["password_hash"]
+            if not secrets.compare_digest(password(data.current_password, stored.split(":")[0]), stored):
+                raise HTTPException(400, "Current password is incorrect.")
+            new_hash = password(data.new_password, secrets.token_hex(16))
+            db.execute("UPDATE members SET password_hash=? WHERE id=?", (new_hash, member["id"]))
+            db.execute(
+                "DELETE FROM sessions WHERE member_id=? AND token<>?",
+                (member["id"], token_hash),
+            )
+        response.headers["Cache-Control"] = "no-store"
+        return {"ok": True}
 
     @app.post("/account/logout")
     def logout(request: Request, response: Response):

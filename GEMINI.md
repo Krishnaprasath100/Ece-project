@@ -109,5 +109,9 @@ This file records the project architecture, persistence conventions, and history
    - Added `frontend/theme-landing.css` applying the landing page's obsidian dark design across all workspace pages (defaulting to obsidian via `ece-lab-theme-v2`) and styled the Admin console & Members table in `frontend/signal.css`.
    - Removed the `Home` link from the account dropdown, hid `#replyLanguage`, fixed `.filter-bar .search-input-wrap` styling, and added custom obsidian **Confirm Logout** modals (`frontend/member.js`, `frontend/portal.js`).
    - Removed `.board-traces` background lines on auth pages and assigned distinct rotatable 3D components (`board-arduino-uno` on Login, `sensor-hc-sr04` on Sign up, `actuator-led` on Forgot password) in `frontend/portal.js` and `frontend/board.js`.
+11. **Account Profile management & backend encrypted API key vault**
+   - Added **Profile** option to the account dropdown (`frontend/index.html`, `frontend/member.js`) opening an obsidian two-card **Profile & Account** page (`frontend/app.js`, `frontend/theme-landing.css`) backed by `PATCH /account/profile` and `POST /account/password` (`backend/app/accounts.py`).
+   - Added server-side authenticated encryption vault (`member_api_keys` table, `PUT /api/chat/key`, `DELETE /api/chat/key`) in `backend/app/chat.py` and `backend/app/main.py`, and updated `frontend/connection.js` & `frontend/planner.js` so provider API keys are never stored in browser memory or sent on chat requests.
+   - Added unit tests `test_profile_and_password_updates` (`backend/tests/test_accounts.py`) and `test_backend_encrypted_api_key_vault_and_isolation` (`backend/tests/test_chat.py`).
 
 > **Note for future updates:** Append a new dated entry under **Change History Log** whenever features, UI flows, or APIs are added or modified.

@@ -1,4 +1,4 @@
-﻿import os
+import os
 import sys
 import tempfile
 import unittest
@@ -98,6 +98,56 @@ class ChatTests(unittest.TestCase):
         self.assertNotIn('draft',chat_result('Hello'))
         self.assertNotIn('draft',chat_result('Hello\n[[PLAN: Unknown | above 20]]'))
         self.assertNotIn('draft',chat_result('Hello\n[[PLAN: Motion detector | above 80]]'))
+
+    @patch.dict(os.environ, {"ECE_CHAT_URL": "", "ECE_CHAT_MODEL": "", "ECE_GEMINI_KEY": ""})
+    def test_backend_encrypted_api_key_vault_and_isolation(self):
+        from httpx import Request, Response
+        secret_key = "AIzaSySecretBackendOnlyKey9876"
+        saved = self.client.put("/api/chat/key", json={
+            "provider": "gemini",
+            "model": "gemini-3.5-flash-lite",
+            "api_key": secret_key,
+        })
+        self.assertEqual(saved.status_code, 200)
+        self.assertNotIn(secret_key, saved.text)
+        self.assertEqual(saved.json()["key_hint"], "••••9876")
+        self.assertEqual(saved.json()["source"], "account")
+
+        # Verify key is encrypted at rest in the database (raw key is not in ciphertext).
+        with main.connect() as db:
+            row = db.execute("SELECT encrypted_key FROM member_api_keys").fetchone()
+            self.assertIsNotNone(row)
+            self.assertNotIn(secret_key, row["encrypted_key"])
+
+        # Verify status never leaks the raw key.
+        status = self.client.get("/api/chat/status")
+        self.assertEqual(status.status_code, 200)
+        self.assertNotIn(secret_key, status.text)
+        self.assertTrue(status.json()["configured"])
+
+        # Verify chat works without sending any Authorization header from the browser.
+        with patch("httpx.AsyncClient.post", new_callable=AsyncMock) as post:
+            post.return_value = Response(200, request=Request("POST", "https://example.org"),
+                json={"candidates": [{"content": {"parts": [{"text": "Secure reply"}]}}]})
+            res = self.client.post("/api/chat", json={"messages": [{"role": "user", "content": "Hello"}]})
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(res.json(), {"answer": "Secure reply"})
+            self.assertEqual(post.call_args.kwargs["headers"]["x-goog-api-key"], secret_key)
+
+        # Verify unauthenticated and other-user requests cannot access or use the key.
+        anon = TestClient(main.app)
+        self.assertEqual(anon.get("/api/chat/status").status_code, 401)
+        other = TestClient(main.app)
+        other.post("/account/signup", json={
+            "name": "Other", "email": "other@example.org", "password": "otherpassword123"
+        }).raise_for_status()
+        self.assertFalse(other.get("/api/chat/status").json()["configured"])
+        self.assertEqual(other.post("/api/chat", json={"messages": [{"role": "user", "content": "hi"}]}).status_code, 503)
+
+        # Clean up stored key so sibling tests keep default unconfigured state.
+        deleted = self.client.delete("/api/chat/key")
+        self.assertEqual(deleted.status_code, 200)
+        self.assertFalse(self.client.get("/api/chat/status").json()["configured"])
 
     def test_openai_model_list(self):
         from httpx import Request, Response

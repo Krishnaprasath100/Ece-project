@@ -1,12 +1,14 @@
-﻿// Page-memory credentials are separate from saved conversations and projects.
+// API keys are encrypted and stored on the backend per signed-in account.
+// The browser only receives non-sensitive status metadata (provider, model, masked hint).
 const chatConnection = (() => {
-  let credential = null;
+  let state = null;
   const geminiDefaults = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite'];
-  const hosts = { openai: 'api.openai.com', gemini: 'generativelanguage.googleapis.com' };
+  function sync(status) {
+    state = status?.configured ? { ...status } : null;
+    return state;
+  }
   function info() {
-    if (!credential) return null;
-    const { provider, model } = credential;
-    return { configured: true, provider, model, host: hosts[provider] };
+    return state?.configured ? { ...state } : null;
   }
   function edit(onChange) {
     const dialog = document.createElement('dialog');
@@ -23,23 +25,26 @@ const chatConnection = (() => {
     <label hidden data-custom>Custom model ID<input name="custom" maxlength="100" spellcheck="false"></label>
     <small data-model-id></small>
     <p role="status" data-status></p>
-    <p>Your key stays in page memory until disconnect or refresh. Loading the list sends only your credentials through this server to your provider. Chat requests include up to 12 messages. Provider charges may apply.</p>
-    <div class="plan-actions"><button type="button" class="button-secondary" data-disconnect>Disconnect</button><button class="button-primary">Use AI chat</button></div>
+    <p>Your API key is encrypted and stored on the backend under your account. It is never kept in browser storage or returned to the page. Provider charges may apply.</p>
+    <div class="plan-actions"><button type="button" class="button-secondary" data-disconnect>Disconnect</button><button class="button-primary">Save &amp; use AI</button></div>
     </form>`;
     document.body.append(dialog);
     const form = dialog.querySelector('form'),
       { provider, model, secret, custom } = form.elements;
     const load = form.querySelector('[data-load]');
     const status = form.querySelector('[data-status]');
-    let pending, listed = false;
+    let pending,
+      listed = false;
     const submit = form.querySelector('[type="submit"], .button-primary');
-    const currentKey = () => secret.value.trim() ||
-      (credential?.provider === provider.value ? credential.key : '');
+    const hasSavedForProvider = () =>
+      state?.source === 'account' && state?.provider === provider.value;
     function keyPrompt() {
       form.querySelector('[data-gemini]').hidden = provider.value !== 'gemini';
-      const reuse = credential?.provider === provider.value;
+      const reuse = hasSavedForProvider();
       secret.required = !reuse;
-      secret.placeholder = reuse ? 'Using current key. Type to replace it.' : 'Enter your provider key';
+      secret.placeholder = reuse
+        ? `Saved securely on backend (${state.key_hint || '••••'}). Type to replace.`
+        : 'Enter your provider key';
     }
     function selectedId() {
       return model.value === 'custom' ? custom.value.trim() : model.value;
@@ -62,11 +67,12 @@ const chatConnection = (() => {
       model.value = '';
       custom.value = '';
       if (listed) {
-        const preferred = provider.value === 'gemini'
-          ? /^gemini-[\d.]+-flash$/i
-          : /^gpt-[\d.]+-mini$/i;
-        const lite = provider.value === 'gemini' && geminiDefaults.find(id => ids.includes(id));
-        model.value = ids.includes(selected) ? selected : (lite || ids.find(id => preferred.test(id)) || ids[0]);
+        const preferred =
+          provider.value === 'gemini' ? /^gemini-[\d.]+-flash$/i : /^gpt-[\d.]+-mini$/i;
+        const lite = provider.value === 'gemini' && geminiDefaults.find((id) => ids.includes(id));
+        model.value = ids.includes(selected)
+          ? selected
+          : lite || ids.find((id) => preferred.test(id)) || ids[0];
       } else if (provider.value === 'gemini' && (!selected || selected === geminiDefaults[0])) {
         model.value = geminiDefaults[0];
       } else if (selected) {
@@ -75,19 +81,22 @@ const chatConnection = (() => {
       }
       updateModel();
       status.textContent = listed
-        ? 'Model selected. You can change it before starting chat. Access and quotas may vary.'
-        : 'Enter your key to start, or load your models to check availability.';
+        ? 'Model selected. Click Save & use AI to store your encrypted key on the backend.'
+        : hasSavedForProvider()
+          ? 'Using your backend-stored encrypted key. Load models or save to update.'
+          : 'Enter your key to start, or load your models to check availability.';
     }
     function resetList(selected) {
       pending?.abort();
-      pending=null;
-      load.disabled=false;
+      pending = null;
+      load.disabled = false;
       secret.setCustomValidity('');
       populate(selected);
     }
-    provider.value = credential?.provider || 'gemini';
+    provider.value =
+      state?.provider === 'openai' || state?.provider === 'gemini' ? state.provider : 'gemini';
     keyPrompt();
-    populate(credential?.model);
+    populate(state?.model);
     model.onchange = updateModel;
     provider.onchange = () => {
       secret.value = '';
@@ -98,65 +107,109 @@ const chatConnection = (() => {
       secret.setCustomValidity('');
       if (listed || pending) resetList();
     };
-    load.onclick=async()=>{
-      if(!window.isSecureContext){status.textContent='Use localhost or HTTPS.';return}
-      if(!/^[!-~]{8,512}$/.test(currentKey())){
-        secret.setCustomValidity('Enter a valid API key to load your models.');
-        secret.reportValidity();return;
+    load.onclick = async () => {
+      if (!window.isSecureContext) {
+        status.textContent = 'Use localhost or HTTPS.';
+        return;
       }
-      const request=pending=new AbortController();
-      load.disabled=true;
+      const typed = secret.value.trim();
+      if (!typed && !hasSavedForProvider()) {
+        secret.setCustomValidity('Enter a valid API key to load your models.');
+        secret.reportValidity();
+        return;
+      }
+      if (typed && !/^[!-~]{8,512}$/.test(typed)) {
+        secret.setCustomValidity('Enter a valid API key to load your models.');
+        secret.reportValidity();
+        return;
+      }
+      const request = (pending = new AbortController());
+      load.disabled = true;
       submit.disabled = true;
-      status.textContent='Checking provider model list…';
-      try{
-        const result=await api('/chat/models/'+provider.value,{
-          signal:request.signal,cache:'no-store',redirect:'error',
-          headers:{Authorization:'Bearer '+currentKey()}
+      status.textContent = 'Checking provider model list…';
+      try {
+        const headers = typed ? { Authorization: 'Bearer ' + typed } : {};
+        const result = await api('/chat/models/' + provider.value, {
+          signal: request.signal,
+          cache: 'no-store',
+          redirect: 'error',
+          headers,
         });
-        if(pending!==request)return;
-        if(result.models.length)populate(selectedId(), result.models);
+        if (pending !== request) return;
+        if (result.models.length) populate(selectedId(), result.models);
         else {
           populate();
           model.value = '';
-          status.textContent='No chat models returned. Check your key permissions or enter a custom ID.';
+          status.textContent =
+            'No chat models returned. Check your key permissions or enter a custom ID.';
         }
-      }catch(err){
-        if(pending===request)status.textContent=err.message;
-      }finally{
-        if(pending===request){pending=null;load.disabled=false;updateModel()}
+      } catch (err) {
+        if (pending === request) status.textContent = err.message;
+      } finally {
+        if (pending === request) {
+          pending = null;
+          load.disabled = false;
+          updateModel();
+        }
       }
     };
     dialog.querySelector('[data-close]').onclick = () => dialog.close();
     const disconnect = dialog.querySelector('[data-disconnect]');
-    disconnect.hidden = !credential;
-    disconnect.onclick = () => {
-      credential = null;
-      dialog.close();
-      onChange(null);
+    disconnect.hidden = state?.source !== 'account';
+    disconnect.onclick = async () => {
+      disconnect.disabled = true;
+      try {
+        await api('/chat/key', { method: 'DELETE' });
+        const fresh = await api('/chat/status').catch(() => ({ configured: false }));
+        sync(fresh);
+        dialog.close();
+        onChange(info());
+      } catch (err) {
+        status.textContent = err.message;
+        disconnect.disabled = false;
+      }
     };
-    form.onsubmit = (e) => {
+    form.onsubmit = async (e) => {
       e.preventDefault();
       if (pending) return;
       if (!window.isSecureContext) {
         toast('Use localhost or HTTPS to enter a key.');
         return;
       }
-      if (!/^[!-~]{8,512}$/.test(currentKey())) {
+      const typed = secret.value.trim();
+      if (!typed && !hasSavedForProvider()) {
+        secret.setCustomValidity('Enter your API key.');
+        secret.reportValidity();
+        return;
+      }
+      if (typed && !/^[!-~]{8,512}$/.test(typed)) {
         secret.setCustomValidity('Check your API key for spaces or missing characters.');
         secret.reportValidity();
         return;
       }
       if (!/^[a-zA-Z0-9._:-]+$/.test(selectedId())) {
-        status.textContent='Enter a valid model ID';
+        status.textContent = 'Enter a valid model ID';
         return;
       }
-      credential = {
-        provider: provider.value,
-        model: selectedId(),
-        key: currentKey(),
-      };
-      dialog.close();
-      onChange(info());
+      submit.disabled = true;
+      status.textContent = 'Encrypting and saving key on backend…';
+      try {
+        const saved = await api('/chat/key', {
+          method: 'PUT',
+          body: JSON.stringify({
+            provider: provider.value,
+            model: selectedId(),
+            api_key: typed,
+          }),
+        });
+        secret.value = '';
+        sync(saved);
+        dialog.close();
+        onChange(info());
+      } catch (err) {
+        status.textContent = err.message;
+        submit.disabled = false;
+      }
     };
     dialog.onclose = () => {
       pending?.abort();
@@ -166,14 +219,11 @@ const chatConnection = (() => {
     dialog.showModal();
   }
   async function send(messages, language, signal) {
-    const headers = { 'Content-Type': 'application/json' };
-    const body = { messages, language };
-    if (credential) {
-      body.provider = credential.provider;
-      body.model = credential.model;
-      headers.Authorization = 'Bearer ' + credential.key;
-    }
-    return api('/chat', { method: 'POST', headers, signal, body: JSON.stringify(body) });
+    return api('/chat', {
+      method: 'POST',
+      signal,
+      body: JSON.stringify({ messages, language }),
+    });
   }
-  return { edit, info, send };
+  return { edit, info, sync, send };
 })();

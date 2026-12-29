@@ -716,9 +716,9 @@ async function bindPlanner() {
   };
   paint();
   const serverModel = await api('/chat/status').catch(() => null);
-  if (grid.isConnected && !chatConnection.info() && serverModel?.configured) {
-    model = serverModel;
-    useAI = aiPreferred && model.provider === 'gemini';
+  if (grid.isConnected && serverModel) {
+    model = chatConnection.sync(serverModel);
+    useAI = Boolean(model?.configured && aiPreferred && (model.source === 'account' || model.provider === 'gemini'));
     paint();
   }
 }

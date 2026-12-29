@@ -54,3 +54,33 @@ class Accounts(unittest.TestCase):
         self.assertEqual(self.member.post("/account/forgot-password", json=reset).status_code, 400)
         self.assertEqual(self.member.post("/account/login", json=self.data).status_code, 401)
         self.member.post("/account/login", json=reset).raise_for_status()
+
+    def test_profile_and_password_updates(self):
+        self.member.post("/account/signup", json=self.data).raise_for_status()
+        updated = self.member.patch("/account/profile", json={
+            "name": "Updated Student",
+            "email": "updated@example.org",
+            "focus": "Robotics",
+            "bio": "Working on ESP32 rovers.",
+        })
+        self.assertEqual(updated.status_code, 200)
+        body = updated.json()
+        self.assertEqual(body["name"], "Updated Student")
+        self.assertEqual(body["email"], "updated@example.org")
+        self.assertEqual(body["focus"], "Robotics")
+        self.assertEqual(body["bio"], "Working on ESP32 rovers.")
+        bad = self.member.post("/account/password", json={
+            "current_password": "wrongpassword",
+            "new_password": "newpassword123",
+        })
+        self.assertEqual(bad.status_code, 400)
+        ok = self.member.post("/account/password", json={
+            "current_password": self.data["password"],
+            "new_password": "newpassword123",
+        })
+        self.assertEqual(ok.status_code, 200)
+        self.member.post("/account/logout").raise_for_status()
+        self.member.post("/account/login", json={
+            "email": "updated@example.org",
+            "password": "newpassword123",
+        }).raise_for_status()

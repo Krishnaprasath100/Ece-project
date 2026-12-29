@@ -60,6 +60,11 @@ function openLogoutDialog() {
   if (!dialog.open) dialog.showModal();
 }
 
+document.querySelector('#openProfile')?.addEventListener('click', () => {
+  accountMenu.open = false;
+  if (typeof setPage === 'function') setPage('profile');
+});
+
 document.querySelector('#signOut').onclick = () => {
   accountMenu.open = false;
   openLogoutDialog();

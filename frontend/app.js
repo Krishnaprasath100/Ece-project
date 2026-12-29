@@ -1399,11 +1399,61 @@ function bindLearningEvents() {
   );
 }
 function bindProfileEvents() {
-  $('#profileForm').addEventListener('submit', (e) => {
+  const profileForm = $('#profileForm');
+  const passwordForm = $('#passwordForm');
+  profileForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const data = Object.fromEntries(new FormData(e.currentTarget));
-    localStorage.setItem('ece-lab-profile.' + document.body.dataset.member, JSON.stringify(data));
-    toast('Local profile saved');
+    const form = e.currentTarget;
+    const btn = form.querySelector('button[type="submit"]');
+    const payload = Object.fromEntries(new FormData(form));
+    if (btn) btn.disabled = true;
+    try {
+      const res = await fetch('/account/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.detail || 'Could not update profile');
+      localStorage.setItem(
+        'ece-lab-profile.' + document.body.dataset.member,
+        JSON.stringify({ name: body.name, focus: body.focus }),
+      );
+      toast('Profile updated');
+      renderPage();
+    } catch (err) {
+      toast(err.message);
+      if (btn) btn.disabled = false;
+    }
+  });
+  passwordForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const btn = form.querySelector('button[type="submit"]');
+    const data = Object.fromEntries(new FormData(form));
+    if (data.new_password !== data.confirm_password) {
+      toast('New passwords do not match');
+      return;
+    }
+    if (btn) btn.disabled = true;
+    try {
+      const res = await fetch('/account/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          current_password: data.current_password,
+          new_password: data.new_password,
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.detail || 'Could not update password');
+      form.reset();
+      toast('Password updated');
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   });
 }
 function bindSettingsEvents() {
@@ -2230,11 +2280,82 @@ async function renderSettings() {
   return `${pageHeading('Settings', 'Appearance and local data preferences.')}<div class="settings-grid"><article class="library-card"><div class="eyebrow">ASSISTANT</div><h3>AI chat connection</h3><p>${chat?.configured ? escapeHTML(chat.model + ' via ' + chat.host) : 'Use a provider key for this page or configure a server model.'}</p><button class="button-secondary" id="settingsConnect">Connect AI</button></article><article class="library-card"><div class="eyebrow">APPEARANCE</div><h3 style="margin-top:8px">Workspace theme</h3><p>Theme preference is stored in this browser.</p><button class="button-secondary" id="settingsTheme">${document.body.classList.contains('dark') ? 'Switch to light theme' : 'Switch to dark theme'}</button></article><article class="library-card"><div class="eyebrow">ACCESSIBILITY</div><h3 style="margin-top:8px">Motion</h3><p>Reduce interface transitions in addition to your operating-system preference.</p><label class="toggle-row"><input id="reduceMotionToggle" type="checkbox" ${localStorage.getItem('ece-lab-reduced-motion') === 'true' ? 'checked' : ''}> Reduce motion</label></article><article class="library-card"><div class="eyebrow">LOCAL STORAGE</div><h3 style="margin-top:8px">Project data</h3><p>Project records and workspaces are saved on the lab server. Projects belong to your signed-in account.</p><button class="button-secondary" id="exportAllProjects">Export project records JSON</button></article><article class="library-card"><div class="eyebrow">DEVICE PROFILE</div><h3 style="margin-top:8px">${escapeHTML(profile.name)}</h3><p>${escapeHTML(profile.focus)} · browser-local display preferences</p><button class="text-link" data-page="profile">Edit local profile →</button></article></div>`;
 }
 async function renderProfile() {
-  const profile = JSON.parse(
+  let account = null;
+  try {
+    const res = await fetch('/account/me');
+    if (res.ok) account = await res.json();
+  } catch {}
+  const fallback = JSON.parse(
     localStorage.getItem('ece-lab-profile.' + document.body.dataset.member) ||
       '{"name":"Engineering Lab","focus":"Embedded systems"}',
   );
-  return `${pageHeading('Local profile', 'Personalize labels in this browser. No account is created.')}<form id="profileForm" class="profile-form"><label class="field-label">Display name<input name="name" required minlength="2" maxlength="80" value="${escapeHTML(profile.name)}"></label><label class="field-label">Engineering focus<select name="focus">${['Embedded systems', 'Robotics', 'Internet of Things', 'Analog electronics', 'Digital design', 'Communications', 'Learning and teaching', 'Other'].map((x) => `<option ${profile.focus === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label><div class="engineering-note-small">This profile is browser-local and does not authenticate users or protect project access.</div><button class="button-primary">Save local profile</button></form>`;
+  const name = account?.name || fallback.name || '';
+  const email = account?.email || '';
+  const focus = account?.focus || fallback.focus || 'Embedded systems';
+  const bio = account?.bio || '';
+  const role = account?.admin ? 'Administrator' : 'Member';
+  const joined = account?.joined ? new Date(account.joined * 1000).toLocaleDateString() : '';
+  const focuses = [
+    'Embedded systems',
+    'Robotics',
+    'Internet of Things',
+    'Analog electronics',
+    'Digital design',
+    'Communications',
+    'Learning and teaching',
+    'Other',
+  ];
+  return `${pageHeading('Profile & Account', 'Manage your personal details, email address, and account password.')}
+  <div class="profile-grid">
+    <form id="profileForm" class="profile-form profile-card">
+      <div class="profile-card-head">
+        <div>
+          <div class="eyebrow">PERSONAL DETAILS</div>
+          <h3>Account information</h3>
+        </div>
+        <div class="profile-badges">
+          <span class="meta-chip">${escapeHTML(role)}</span>
+          ${joined ? `<span class="meta-chip">Joined ${escapeHTML(joined)}</span>` : ''}
+        </div>
+      </div>
+      <label class="field-label">Full name
+        <input name="name" required minlength="1" maxlength="64" value="${escapeHTML(name)}" placeholder="Your name">
+      </label>
+      <label class="field-label">Email address
+        <input name="email" type="email" required maxlength="254" value="${escapeHTML(email)}" placeholder="you@example.com">
+      </label>
+      <label class="field-label">Engineering focus
+        <select name="focus">${focuses.map((x) => `<option ${focus === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
+      </label>
+      <label class="field-label">Bio / Lab note
+        <textarea name="bio" rows="3" maxlength="300" placeholder="Optional note about your hardware focus or lab role…">${escapeHTML(bio)}</textarea>
+      </label>
+      <div class="profile-actions">
+        <button class="button-primary" type="submit">Save changes</button>
+      </div>
+    </form>
+    <form id="passwordForm" class="profile-form profile-card">
+      <div class="profile-card-head">
+        <div>
+          <div class="eyebrow">SECURITY</div>
+          <h3>Change password</h3>
+        </div>
+      </div>
+      <label class="field-label">Current password
+        <input name="current_password" type="password" required autocomplete="current-password" placeholder="Enter your current password">
+      </label>
+      <label class="field-label">New password
+        <input name="new_password" type="password" required minlength="6" maxlength="256" autocomplete="new-password" placeholder="At least 6 characters">
+      </label>
+      <label class="field-label">Confirm new password
+        <input name="confirm_password" type="password" required minlength="6" maxlength="256" autocomplete="new-password" placeholder="Re-enter new password">
+      </label>
+      <div class="engineering-note-small">Updating your password keeps this browser signed in and signs out other sessions.</div>
+      <div class="profile-actions">
+        <button class="button-primary" type="submit">Update password</button>
+      </div>
+    </form>
+  </div>`;
 }
 let renderVersion = 0;
 async function renderPage() {
