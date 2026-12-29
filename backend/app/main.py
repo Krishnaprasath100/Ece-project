@@ -1500,5 +1500,5 @@ def docs_content() -> list[dict[str, str]]:
     ]
 
 FRONTEND = ROOT / "frontend"
-if FRONTEND.exists():
+if not os.environ.get("VERCEL") and FRONTEND.exists():
     app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="frontend")
